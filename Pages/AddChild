@@ -1,0 +1,383 @@
+import React, { useState } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useNavigate } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, Baby, Loader2, Camera, Upload } from "lucide-react";
+import { Link } from "react-router-dom";
+import LanguageSelector from "../components/LanguageSelector";
+import { getTranslation } from "../components/translations";
+import { vaccinationSchedule } from "../components/growthStandards";
+
+// State codes for Indian states
+const stateCodes = {
+  "Andhra Pradesh": "AP", "Arunachal Pradesh": "AR", "Assam": "AS", "Bihar": "BR",
+  "Chhattisgarh": "CG", "Goa": "GA", "Gujarat": "GJ", "Haryana": "HR",
+  "Himachal Pradesh": "HP", "Jharkhand": "JH", "Karnataka": "KA", "Kerala": "KL",
+  "Madhya Pradesh": "MP", "Maharashtra": "MH", "Manipur": "MN", "Meghalaya": "ML",
+  "Mizoram": "MZ", "Nagaland": "NL", "Odisha": "OD", "Punjab": "PB",
+  "Rajasthan": "RJ", "Sikkim": "SK", "Tamil Nadu": "TN", "Telangana": "TS",
+  "Tripura": "TR", "Uttar Pradesh": "UP", "Uttarakhand": "UK", "West Bengal": "WB"
+};
+
+export default function AddChild() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [language, setLanguage] = useState('english');
+  const t = (key) => getTranslation(language, key);
+  
+  const [formData, setFormData] = useState({
+    name: '',
+    date_of_birth: '',
+    gender: '',
+    birth_weight: '',
+    birth_height: '',
+    blood_group: 'unknown',
+    parent_name: '',
+    parent_phone: '',
+    village: '',
+    district: '',
+    state: '',
+    preferred_language: 'hindi',
+    health_status: 'healthy'
+  });
+
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(null);
+
+  // Generate unique ID
+  const generateUniqueId = async (state) => {
+    const stateCode = stateCodes[state] || 'XX';
+    const existingChildren = await base44.entities.Child.list();
+    const stateChildren = existingChildren.filter(c => c.state === state);
+    const nextNumber = String(stateChildren.length + 1).padStart(3, '0');
+    return `IND-${stateCode}-${nextNumber}`;
+  };
+
+  const createChildMutation = useMutation({
+    mutationFn: async (data) => {
+      let photo_url = '';
+      if (photoFile) {
+        const result = await base44.integrations.Core.UploadFile({ file: photoFile });
+        photo_url = result.file_url;
+      }
+      
+      // Generate unique ID
+      const unique_id = await generateUniqueId(data.state);
+      
+      const child = await base44.entities.Child.create({
+        ...data,
+        unique_id,
+        photo_url,
+        birth_weight: data.birth_weight ? parseFloat(data.birth_weight) : null,
+        birth_height: data.birth_height ? parseFloat(data.birth_height) : null
+      });
+
+      // Create WHO recommended vaccination schedule for the child
+      const dob = new Date(data.date_of_birth);
+      const today = new Date();
+      const childAgeMonths = (today.getFullYear() - dob.getFullYear()) * 12 + (today.getMonth() - dob.getMonth());
+      
+      const vaccinations = vaccinationSchedule.map(v => {
+        const scheduledDate = new Date(dob);
+        // Handle fractional months (6 weeks = 1.5 months, etc.)
+        const wholeMonths = Math.floor(v.ageMonths);
+        const fractionalDays = Math.round((v.ageMonths - wholeMonths) * 30);
+        scheduledDate.setMonth(scheduledDate.getMonth() + wholeMonths);
+        scheduledDate.setDate(scheduledDate.getDate() + fractionalDays);
+        
+        // Determine status based on scheduled date and child's current age
+        let status = 'pending';
+        if (v.ageMonths < childAgeMonths - 1) {
+          status = 'missed'; // Past due by more than a month
+        }
+        
+        return {
+          child_id: child.id,
+          vaccine_name: v.vaccine,
+          dose_number: v.dose,
+          scheduled_date: scheduledDate.toISOString().split('T')[0],
+          status: status,
+          notes: `WHO Recommended - ${v.description} (Category: ${v.category})`
+        };
+      });
+      await base44.entities.VaccinationRecord.bulkCreate(vaccinations);
+
+      return child;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['children'] });
+      navigate(createPageUrl('Children'));
+    }
+  });
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setPhotoFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoPreview(reader.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    createChildMutation.mutate(formData);
+  };
+
+  const indianStates = [
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
+    "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka",
+    "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram",
+    "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu",
+    "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"
+  ];
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3">
+            <Link to={createPageUrl('Home')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <h1 className="text-xl font-bold">{t('addChild')}</h1>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Photo Upload */}
+          <Card className="border-0 shadow-lg">
+            <CardContent className="p-6">
+              <div className="flex flex-col items-center">
+                <div className="relative mb-4">
+                  {photoPreview ? (
+                    <img 
+                      src={photoPreview} 
+                      alt="Preview" 
+                      className="w-28 h-28 rounded-full object-cover ring-4 ring-emerald-100"
+                    />
+                  ) : (
+                    <div className="w-28 h-28 rounded-full bg-gradient-to-br from-emerald-100 to-teal-100 flex items-center justify-center ring-4 ring-emerald-50">
+                      <Baby className="h-12 w-12 text-emerald-400" />
+                    </div>
+                  )}
+                  <label className="absolute bottom-0 right-0 p-2 bg-emerald-600 rounded-full cursor-pointer hover:bg-emerald-700 transition-colors">
+                    <Camera className="h-4 w-4 text-white" />
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      onChange={handlePhotoChange}
+                    />
+                  </label>
+                </div>
+                <p className="text-sm text-gray-500">Add child's photo</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Basic Info */}
+          <Card className="border-0 shadow-lg">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg">{language === 'hindi' ? 'बुनियादी जानकारी' : 'Basic Information'}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>{t('childName')} *</Label>
+                <Input 
+                  value={formData.name}
+                  onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  placeholder={language === 'hindi' ? 'बच्चे का नाम लिखें' : "Enter child's name"}
+                  required
+                  className="h-12"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('dateOfBirth')} *</Label>
+                <Input 
+                  type="date"
+                  value={formData.date_of_birth}
+                  onChange={(e) => setFormData({...formData, date_of_birth: e.target.value})}
+                  required
+                  max={new Date().toISOString().split('T')[0]}
+                  className="h-12"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('gender')} *</Label>
+                <Select 
+                  value={formData.gender} 
+                  onValueChange={(value) => setFormData({...formData, gender: value})}
+                >
+                  <SelectTrigger className="h-12">
+                    <SelectValue placeholder={language === 'hindi' ? 'चुनें' : 'Select'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="male">{t('male')}</SelectItem>
+                    <SelectItem value="female">{t('female')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>{t('weight')}</Label>
+                  <Input 
+                    type="number"
+                    step="0.1"
+                    value={formData.birth_weight}
+                    onChange={(e) => setFormData({...formData, birth_weight: e.target.value})}
+                    placeholder="e.g. 3.2"
+                    className="h-12"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>{t('height')}</Label>
+                  <Input 
+                    type="number"
+                    step="0.1"
+                    value={formData.birth_height}
+                    onChange={(e) => setFormData({...formData, birth_height: e.target.value})}
+                    placeholder="e.g. 50"
+                    className="h-12"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Parent Info */}
+          <Card className="border-0 shadow-lg">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg">{language === 'hindi' ? 'अभिभावक जानकारी' : 'Parent Information'}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>{t('parentName')} *</Label>
+                <Input 
+                  value={formData.parent_name}
+                  onChange={(e) => setFormData({...formData, parent_name: e.target.value})}
+                  placeholder={language === 'hindi' ? 'माता/पिता का नाम' : "Parent/Guardian name"}
+                  required
+                  className="h-12"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('phone')} *</Label>
+                <Input 
+                  type="tel"
+                  value={formData.parent_phone}
+                  onChange={(e) => setFormData({...formData, parent_phone: e.target.value})}
+                  placeholder="e.g. 9876543210"
+                  required
+                  className="h-12"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Location */}
+          <Card className="border-0 shadow-lg">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg">{language === 'hindi' ? 'पता' : 'Address'}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>{t('village')}</Label>
+                <Input 
+                  value={formData.village}
+                  onChange={(e) => setFormData({...formData, village: e.target.value})}
+                  placeholder={language === 'hindi' ? 'गाँव/शहर का नाम' : 'Village/Town name'}
+                  className="h-12"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('district')}</Label>
+                <Input 
+                  value={formData.district}
+                  onChange={(e) => setFormData({...formData, district: e.target.value})}
+                  placeholder={language === 'hindi' ? 'जिला का नाम' : 'District name'}
+                  className="h-12"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>{t('state')}</Label>
+                <Select 
+                  value={formData.state} 
+                  onValueChange={(value) => setFormData({...formData, state: value})}
+                >
+                  <SelectTrigger className="h-12">
+                    <SelectValue placeholder={language === 'hindi' ? 'राज्य चुनें' : 'Select State'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {indianStates.map(state => (
+                      <SelectItem key={state} value={state}>{state}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Language Preference */}
+          <Card className="border-0 shadow-lg">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg">{language === 'hindi' ? 'भाषा' : 'Language Preference'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <LanguageSelector 
+                value={formData.preferred_language}
+                onChange={(value) => {
+                  setFormData({...formData, preferred_language: value});
+                  setLanguage(value);
+                }}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Submit Button */}
+          <div className="flex gap-3 pb-6">
+            <Link to={createPageUrl('Home')} className="flex-1">
+              <Button type="button" variant="outline" className="w-full h-12">
+                {t('cancel')}
+              </Button>
+            </Link>
+            <Button 
+              type="submit" 
+              className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700"
+              disabled={createChildMutation.isPending}
+            >
+              {createChildMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  {language === 'hindi' ? 'सेव हो रहा है...' : 'Saving...'}
+                </>
+              ) : (
+                t('save')
+              )}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

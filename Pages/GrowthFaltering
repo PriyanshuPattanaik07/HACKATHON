@@ -1,0 +1,380 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { 
+  ArrowLeft, AlertTriangle, TrendingDown, TrendingUp, 
+  Minus, AlertCircle, CheckCircle, Scale, Ruler, Activity,
+  Info, ChevronRight
+} from "lucide-react";
+import { getTranslation } from "../components/translations";
+import { 
+  detectGrowthFaltering, 
+  analyzeGrowthTrend,
+  calculateWeightForAgeZScore,
+  calculateHeightForAgeZScore,
+  calculateWeightForHeightZScore
+} from "../components/growthStandards";
+import { format } from 'date-fns';
+
+export default function GrowthFaltering() {
+  const [language, setLanguage] = useState('english');
+  const [selectedChildId, setSelectedChildId] = useState(null);
+  const t = (key) => getTranslation(language, key);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const childIdFromUrl = urlParams.get('child');
+
+  useEffect(() => {
+    const loadLanguage = async () => {
+      try {
+        const user = await base44.auth.me();
+        if (user?.preferred_language) setLanguage(user.preferred_language);
+      } catch (e) {}
+    };
+    loadLanguage();
+  }, []);
+
+  const { data: children = [] } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  useEffect(() => {
+    if (childIdFromUrl) {
+      setSelectedChildId(childIdFromUrl);
+    } else if (children.length > 0 && !selectedChildId) {
+      setSelectedChildId(children[0].id);
+    }
+  }, [children, childIdFromUrl]);
+
+  const selectedChild = children.find(c => c.id === selectedChildId);
+
+  const { data: growthRecords = [] } = useQuery({
+    queryKey: ['growthRecords', selectedChildId],
+    queryFn: () => base44.entities.GrowthRecord.filter({ child_id: selectedChildId }, 'record_date'),
+    enabled: !!selectedChildId
+  });
+
+  // Analyze growth trend
+  const trendAnalysis = selectedChild && growthRecords.length >= 2 
+    ? analyzeGrowthTrend(growthRecords, selectedChild.gender)
+    : null;
+
+  // Get latest faltering detection
+  const latestFaltering = growthRecords.length >= 2 && selectedChild
+    ? detectGrowthFaltering(
+        growthRecords[growthRecords.length - 1],
+        growthRecords[growthRecords.length - 2],
+        selectedChild.gender
+      )
+    : null;
+
+  const getSeverityColor = (severity) => {
+    switch (severity) {
+      case 'severe': return 'bg-red-900/50 text-red-300 border-red-700';
+      case 'moderate': return 'bg-orange-900/50 text-orange-300 border-orange-700';
+      case 'mild': return 'bg-yellow-900/50 text-yellow-300 border-yellow-700';
+      default: return 'bg-green-900/50 text-green-300 border-green-700';
+    }
+  };
+
+  const getTrendIcon = (trend) => {
+    switch (trend) {
+      case 'improving': return <TrendingUp className="h-5 w-5 text-green-400" />;
+      case 'faltering': return <TrendingDown className="h-5 w-5 text-red-400" />;
+      case 'declining': return <TrendingDown className="h-5 w-5 text-orange-400" />;
+      default: return <Minus className="h-5 w-5 text-blue-400" />;
+    }
+  };
+
+  const getTrendLabel = (trend) => {
+    const labels = {
+      improving: language === 'hindi' ? 'सुधार हो रहा है' : 'Improving',
+      stable: language === 'hindi' ? 'स्थिर' : 'Stable',
+      declining: language === 'hindi' ? 'गिरावट' : 'Declining',
+      faltering: language === 'hindi' ? 'चिंताजनक' : 'Growth Faltering'
+    };
+    return labels[trend] || trend;
+  };
+
+  const getZScoreStatus = (zScore) => {
+    if (zScore === null) return { label: 'N/A', color: 'text-gray-400' };
+    if (zScore < -3) return { label: 'Severe', color: 'text-red-400' };
+    if (zScore < -2) return { label: 'Moderate', color: 'text-orange-400' };
+    if (zScore < -1) return { label: 'Mild', color: 'text-yellow-400' };
+    if (zScore > 2) return { label: 'High', color: 'text-purple-400' };
+    return { label: 'Normal', color: 'text-green-400' };
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-red-600 to-orange-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3">
+            <Link to={createPageUrl('GrowthTracker')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">
+                {language === 'hindi' ? 'विकास गिरावट विश्लेषण' : 'Growth Faltering Analysis'}
+              </h1>
+              <p className="text-red-100 text-sm">
+                {language === 'hindi' ? 'WHO मानक आधारित' : 'Based on WHO Standards'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
+        {/* Child Selector */}
+        <Card className="border-0 shadow-lg bg-gray-800">
+          <CardContent className="p-4">
+            <Select value={selectedChildId || ''} onValueChange={setSelectedChildId}>
+              <SelectTrigger className="h-12 bg-gray-700 border-gray-600 text-gray-100">
+                <SelectValue placeholder={language === 'hindi' ? 'बच्चा चुनें' : 'Select Child'} />
+              </SelectTrigger>
+              <SelectContent>
+                {children.map(child => (
+                  <SelectItem key={child.id} value={child.id}>{child.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
+        {!selectedChild ? (
+          <Card className="border-0 shadow-lg bg-gray-800">
+            <CardContent className="p-8 text-center">
+              <AlertCircle className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+              <p className="text-gray-400">
+                {language === 'hindi' ? 'कृपया बच्चा चुनें' : 'Please select a child'}
+              </p>
+            </CardContent>
+          </Card>
+        ) : growthRecords.length < 2 ? (
+          <Card className="border-0 shadow-lg bg-gray-800">
+            <CardContent className="p-8 text-center">
+              <Scale className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+              <p className="text-gray-400 mb-4">
+                {language === 'hindi' 
+                  ? 'विश्लेषण के लिए कम से कम 2 माप आवश्यक हैं' 
+                  : 'At least 2 measurements are required for analysis'}
+              </p>
+              <Link to={createPageUrl(`RecordGrowth?child=${selectedChildId}`)}>
+                <Button className="bg-emerald-600 hover:bg-emerald-700">
+                  {t('recordGrowth')}
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* Current Status Overview */}
+            <Card className="border-0 shadow-lg bg-gray-800">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-lg text-gray-100 flex items-center gap-2">
+                  <Activity className="h-5 w-5 text-emerald-400" />
+                  {language === 'hindi' ? 'वर्तमान स्थिति' : 'Current Status'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Overall Trend */}
+                {trendAnalysis && (
+                  <div className={`flex items-center justify-between p-4 rounded-xl ${
+                    trendAnalysis.overallTrend === 'faltering' ? 'bg-red-900/30' :
+                    trendAnalysis.overallTrend === 'declining' ? 'bg-orange-900/30' :
+                    trendAnalysis.overallTrend === 'improving' ? 'bg-green-900/30' : 'bg-blue-900/30'
+                  }`}>
+                    <div className="flex items-center gap-3">
+                      {getTrendIcon(trendAnalysis.overallTrend)}
+                      <div>
+                        <p className="font-semibold text-gray-100">
+                          {language === 'hindi' ? 'समग्र रुझान' : 'Overall Trend'}
+                        </p>
+                        <p className="text-sm text-gray-400">
+                          {getTrendLabel(trendAnalysis.overallTrend)}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge className={
+                      trendAnalysis.overallTrend === 'faltering' ? 'bg-red-600' :
+                      trendAnalysis.overallTrend === 'declining' ? 'bg-orange-600' :
+                      trendAnalysis.overallTrend === 'improving' ? 'bg-green-600' : 'bg-blue-600'
+                    }>
+                      {trendAnalysis.falteringEpisodes.length} {language === 'hindi' ? 'चेतावनी' : 'alerts'}
+                    </Badge>
+                  </div>
+                )}
+
+                {/* Z-Score Summary */}
+                {trendAnalysis?.currentStatus && (
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="bg-gray-700/50 rounded-xl p-3 text-center">
+                      <p className="text-xs text-gray-400 mb-1">WAZ</p>
+                      <p className={`font-bold ${getZScoreStatus(trendAnalysis.currentStatus.waz).color}`}>
+                        {trendAnalysis.currentStatus.waz?.toFixed(2) || 'N/A'}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {getZScoreStatus(trendAnalysis.currentStatus.waz).label}
+                      </p>
+                    </div>
+                    <div className="bg-gray-700/50 rounded-xl p-3 text-center">
+                      <p className="text-xs text-gray-400 mb-1">HAZ</p>
+                      <p className={`font-bold ${getZScoreStatus(trendAnalysis.currentStatus.haz).color}`}>
+                        {trendAnalysis.currentStatus.haz?.toFixed(2) || 'N/A'}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {getZScoreStatus(trendAnalysis.currentStatus.haz).label}
+                      </p>
+                    </div>
+                    <div className="bg-gray-700/50 rounded-xl p-3 text-center">
+                      <p className="text-xs text-gray-400 mb-1">WHZ</p>
+                      <p className={`font-bold ${getZScoreStatus(trendAnalysis.currentStatus.whz).color}`}>
+                        {trendAnalysis.currentStatus.whz?.toFixed(2) || 'N/A'}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {getZScoreStatus(trendAnalysis.currentStatus.whz).label}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Latest Faltering Detection */}
+            {latestFaltering && (
+              <Card className={`border shadow-lg ${getSeverityColor(latestFaltering.severity)}`}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    {latestFaltering.hasFaltering ? (
+                      <AlertTriangle className="h-5 w-5" />
+                    ) : (
+                      <CheckCircle className="h-5 w-5" />
+                    )}
+                    {language === 'hindi' ? 'नवीनतम विश्लेषण' : 'Latest Analysis'}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {latestFaltering.hasFaltering ? (
+                    <>
+                      {/* Indicators */}
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium opacity-80">
+                          {language === 'hindi' ? 'पहचाने गए संकेतक:' : 'Identified Indicators:'}
+                        </p>
+                        {latestFaltering.indicators.map((indicator, idx) => (
+                          <div key={idx} className="flex items-start gap-2 bg-black/20 rounded-lg p-3">
+                            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                            <p className="text-sm">{indicator.message}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Recommendations */}
+                      {latestFaltering.recommendations.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium opacity-80">
+                            {language === 'hindi' ? 'सुझाव:' : 'Recommendations:'}
+                          </p>
+                          <ul className="space-y-1">
+                            {latestFaltering.recommendations.map((rec, idx) => (
+                              <li key={idx} className="flex items-start gap-2 text-sm">
+                                <ChevronRight className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                                {rec}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <CheckCircle className="h-8 w-8" />
+                      <div>
+                        <p className="font-medium">
+                          {language === 'hindi' ? 'कोई गिरावट नहीं' : 'No Growth Faltering Detected'}
+                        </p>
+                        <p className="text-sm opacity-80">
+                          {language === 'hindi' 
+                            ? 'बच्चे की वृद्धि सामान्य है' 
+                            : "Child's growth is on track"}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Historical Faltering Episodes */}
+            {trendAnalysis?.falteringEpisodes.length > 0 && (
+              <Card className="border-0 shadow-lg bg-gray-800">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg text-gray-100 flex items-center gap-2">
+                    <TrendingDown className="h-5 w-5 text-orange-400" />
+                    {language === 'hindi' ? 'गिरावट इतिहास' : 'Faltering History'}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {trendAnalysis.falteringEpisodes.map((episode, idx) => (
+                    <div 
+                      key={idx} 
+                      className={`p-4 rounded-xl border ${getSeverityColor(episode.severity)}`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <Badge className={
+                          episode.severity === 'severe' ? 'bg-red-600' :
+                          episode.severity === 'moderate' ? 'bg-orange-600' : 'bg-yellow-600'
+                        }>
+                          {episode.severity.charAt(0).toUpperCase() + episode.severity.slice(1)}
+                        </Badge>
+                        <span className="text-xs opacity-70">
+                          {format(new Date(episode.fromDate), 'dd MMM')} → {format(new Date(episode.toDate), 'dd MMM yyyy')}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {episode.indicators.slice(0, 2).map((ind, i) => (
+                          <p key={i} className="text-sm opacity-80">• {ind.message}</p>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Info Card */}
+            <Card className="border-0 shadow-lg bg-blue-900/30 border border-blue-800">
+              <CardContent className="p-4">
+                <div className="flex gap-3">
+                  <Info className="h-5 w-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                  <div className="text-sm text-blue-300">
+                    <p className="font-medium mb-1">
+                      {language === 'hindi' ? 'WHO विकास गिरावट मानदंड' : 'WHO Growth Faltering Criteria'}
+                    </p>
+                    <ul className="space-y-1 opacity-80">
+                      <li>• WAZ drop ≥ 1 SD between measurements</li>
+                      <li>• Weight gain below minimum standards</li>
+                      <li>• WHZ &lt; -2 (acute malnutrition)</li>
+                      <li>• HAZ &lt; -2 (chronic malnutrition)</li>
+                    </ul>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

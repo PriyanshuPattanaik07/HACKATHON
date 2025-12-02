@@ -1,0 +1,373 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { 
+  ArrowLeft, Apple, Milk, Egg, Wheat, Fish, 
+  Carrot, Droplets, AlertTriangle, CheckCircle, 
+  Clock, Baby, Utensils, Moon, Sun
+} from "lucide-react";
+import { getTranslation } from "../components/translations";
+
+const nutritionData = {
+  hindi: {
+    title: "पोषण मार्गदर्शिका",
+    subtitle: "उम्र के अनुसार आहार सलाह",
+    ageGroups: [
+      {
+        age: "0-6 महीने",
+        title: "केवल माँ का दूध",
+        icon: Milk,
+        color: "bg-pink-100 text-pink-800",
+        tips: [
+          "केवल माँ का दूध पिलाएं",
+          "हर 2-3 घंटे में स्तनपान कराएं",
+          "बच्चे को 8-12 बार दूध पिलाएं",
+          "कोई पानी या अन्य खाना न दें",
+          "माँ को पौष्टिक भोजन खाना चाहिए"
+        ],
+        foods: [],
+        avoid: ["पानी", "शहद", "गाय का दूध", "ठोस आहार"]
+      },
+      {
+        age: "6-8 महीने",
+        title: "पहला ठोस आहार शुरू करें",
+        icon: Utensils,
+        color: "bg-orange-100 text-orange-800",
+        tips: [
+          "दाल का पानी, चावल का पानी से शुरू करें",
+          "एक समय में एक ही चीज़ दें",
+          "मसला हुआ भोजन दें",
+          "धीरे-धीरे मात्रा बढ़ाएं",
+          "स्तनपान जारी रखें"
+        ],
+        foods: ["दाल का पानी", "चावल का पानी", "केला", "सेब", "पपीता", "सूजी की खीर"],
+        avoid: ["नमक", "चीनी", "शहद", "गाय का दूध"]
+      },
+      {
+        age: "8-12 महीने",
+        title: "विविध आहार",
+        icon: Apple,
+        color: "bg-green-100 text-green-800",
+        tips: [
+          "दिन में 3-4 बार ठोस आहार दें",
+          "अंडा, दाल, सब्जियां शामिल करें",
+          "मैश किया हुआ या छोटे टुकड़ों में दें",
+          "स्वयं खाने के लिए प्रोत्साहित करें",
+          "स्तनपान जारी रखें"
+        ],
+        foods: ["खिचड़ी", "दलिया", "अंडे की जर्दी", "मैश सब्जियां", "दही", "फल"],
+        avoid: ["शहद", "पूरे मेवे", "अधिक नमक/चीनी"]
+      },
+      {
+        age: "1-2 साल",
+        title: "परिवार जैसा भोजन",
+        icon: Wheat,
+        color: "bg-amber-100 text-amber-800",
+        tips: [
+          "परिवार के साथ खाना खिलाएं",
+          "दिन में 3 मुख्य भोजन और 2 नाश्ते",
+          "सभी पोषक तत्व शामिल करें",
+          "दूध और डेयरी उत्पाद दें",
+          "पानी पिलाएं"
+        ],
+        foods: ["रोटी", "चावल", "दाल", "सब्जियां", "दूध", "अंडा", "मछली"],
+        avoid: ["जंक फूड", "कोल्ड ड्रिंक्स", "अधिक मीठा"]
+      },
+      {
+        age: "2-5 साल",
+        title: "संतुलित आहार",
+        icon: Fish,
+        color: "bg-blue-100 text-blue-800",
+        tips: [
+          "संतुलित थाली दें",
+          "हरी सब्जियां रोज़ खिलाएं",
+          "प्रोटीन युक्त भोजन दें",
+          "फल और सब्जियां खिलाएं",
+          "बाहर का खाना कम दें"
+        ],
+        foods: ["दाल", "पनीर", "अंडा", "मछली", "हरी सब्जियां", "फल", "दूध"],
+        avoid: ["चिप्स", "कैंडी", "कोल्ड ड्रिंक्स", "फास्ट फूड"]
+      }
+    ],
+    warningTitle: "कुपोषण के लक्षण",
+    warnings: [
+      "वजन न बढ़ना",
+      "बार-बार बीमार होना", 
+      "थकान और कमज़ोरी",
+      "बालों का झड़ना",
+      "त्वचा में बदलाव",
+      "भूख न लगना"
+    ],
+    tipTitle: "महत्वपूर्ण सुझाव",
+    generalTips: [
+      "बच्चे को प्यार से खिलाएं",
+      "खाने में विविधता रखें",
+      "साफ-सफाई का ध्यान रखें",
+      "नियमित समय पर खिलाएं",
+      "जबरदस्ती न खिलाएं"
+    ]
+  },
+  english: {
+    title: "Nutrition Guide",
+    subtitle: "Age-appropriate dietary advice",
+    ageGroups: [
+      {
+        age: "0-6 months",
+        title: "Exclusive Breastfeeding",
+        icon: Milk,
+        color: "bg-pink-100 text-pink-800",
+        tips: [
+          "Only breast milk",
+          "Feed every 2-3 hours",
+          "8-12 feeds per day",
+          "No water or other foods",
+          "Mother should eat nutritious food"
+        ],
+        foods: [],
+        avoid: ["Water", "Honey", "Cow's milk", "Solid foods"]
+      },
+      {
+        age: "6-8 months",
+        title: "Start First Solids",
+        icon: Utensils,
+        color: "bg-orange-100 text-orange-800",
+        tips: [
+          "Start with dal water, rice water",
+          "One new food at a time",
+          "Give mashed food",
+          "Gradually increase quantity",
+          "Continue breastfeeding"
+        ],
+        foods: ["Dal water", "Rice water", "Banana", "Apple", "Papaya", "Semolina porridge"],
+        avoid: ["Salt", "Sugar", "Honey", "Cow's milk"]
+      },
+      {
+        age: "8-12 months",
+        title: "Diverse Diet",
+        icon: Apple,
+        color: "bg-green-100 text-green-800",
+        tips: [
+          "3-4 solid meals per day",
+          "Include eggs, dal, vegetables",
+          "Give mashed or small pieces",
+          "Encourage self-feeding",
+          "Continue breastfeeding"
+        ],
+        foods: ["Khichdi", "Daliya", "Egg yolk", "Mashed vegetables", "Curd", "Fruits"],
+        avoid: ["Honey", "Whole nuts", "Excess salt/sugar"]
+      },
+      {
+        age: "1-2 years",
+        title: "Family-like Food",
+        icon: Wheat,
+        color: "bg-amber-100 text-amber-800",
+        tips: [
+          "Eat with family",
+          "3 main meals and 2 snacks",
+          "Include all nutrients",
+          "Give milk and dairy",
+          "Give water to drink"
+        ],
+        foods: ["Roti", "Rice", "Dal", "Vegetables", "Milk", "Egg", "Fish"],
+        avoid: ["Junk food", "Cold drinks", "Excess sweets"]
+      },
+      {
+        age: "2-5 years",
+        title: "Balanced Diet",
+        icon: Fish,
+        color: "bg-blue-100 text-blue-800",
+        tips: [
+          "Give balanced plate",
+          "Green vegetables daily",
+          "Protein-rich food",
+          "Fruits and vegetables",
+          "Reduce outside food"
+        ],
+        foods: ["Dal", "Paneer", "Egg", "Fish", "Green vegetables", "Fruits", "Milk"],
+        avoid: ["Chips", "Candy", "Cold drinks", "Fast food"]
+      }
+    ],
+    warningTitle: "Signs of Malnutrition",
+    warnings: [
+      "Not gaining weight",
+      "Frequent illness",
+      "Fatigue and weakness",
+      "Hair loss",
+      "Skin changes",
+      "Loss of appetite"
+    ],
+    tipTitle: "Important Tips",
+    generalTips: [
+      "Feed with love",
+      "Keep variety in food",
+      "Maintain hygiene",
+      "Feed at regular times",
+      "Don't force feed"
+    ]
+  }
+};
+
+export default function NutritionGuide() {
+  const [language, setLanguage] = useState('english');
+  const [selectedAge, setSelectedAge] = useState(0);
+  
+  const data = nutritionData[language] || nutritionData.english;
+
+  useEffect(() => {
+    const loadUserLanguage = async () => {
+      try {
+        const user = await base44.auth.me();
+        if (user?.preferred_language && nutritionData[user.preferred_language]) {
+          setLanguage(user.preferred_language);
+        }
+      } catch (e) {}
+    };
+    loadUserLanguage();
+  }, []);
+
+  const currentAgeGroup = data.ageGroups[selectedAge];
+  const Icon = currentAgeGroup.icon;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 pb-6">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-orange-500 to-amber-500 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Link to={createPageUrl('Home')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">{data.title}</h1>
+              <p className="text-orange-100 text-sm">{data.subtitle}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-4">
+        {/* Age Group Selector */}
+        <div className="flex gap-2 overflow-x-auto pb-3 -mx-4 px-4">
+          {data.ageGroups.map((group, index) => (
+            <Button
+              key={index}
+              variant={selectedAge === index ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setSelectedAge(index)}
+              className={selectedAge === index ? 'bg-orange-500 hover:bg-orange-600' : ''}
+            >
+              {group.age}
+            </Button>
+          ))}
+        </div>
+
+        {/* Selected Age Group Info */}
+        <Card className="border-0 shadow-lg mt-4">
+          <CardHeader className="pb-2">
+            <div className="flex items-center gap-3">
+              <div className={`p-3 rounded-xl ${currentAgeGroup.color}`}>
+                <Icon className="h-6 w-6" />
+              </div>
+              <div>
+                <CardTitle className="text-lg">{currentAgeGroup.title}</CardTitle>
+                <Badge variant="outline" className="mt-1">{currentAgeGroup.age}</Badge>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Tips */}
+            <div>
+              <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
+                <CheckCircle className="h-4 w-4 text-emerald-500" />
+                {language === 'hindi' ? 'क्या करें' : 'What to do'}
+              </h3>
+              <ul className="space-y-2">
+                {currentAgeGroup.tips.map((tip, i) => (
+                  <li key={i} className="flex items-start gap-2 text-sm text-gray-600">
+                    <span className="text-emerald-500 mt-1">•</span>
+                    {tip}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Recommended Foods */}
+            {currentAgeGroup.foods.length > 0 && (
+              <div>
+                <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
+                  <Apple className="h-4 w-4 text-green-500" />
+                  {language === 'hindi' ? 'क्या खिलाएं' : 'Recommended Foods'}
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {currentAgeGroup.foods.map((food, i) => (
+                    <Badge key={i} variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                      {food}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Foods to Avoid */}
+            <div>
+              <h3 className="font-semibold text-gray-800 mb-2 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-red-500" />
+                {language === 'hindi' ? 'क्या न दें' : 'Avoid'}
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {currentAgeGroup.avoid.map((food, i) => (
+                  <Badge key={i} variant="outline" className="bg-red-50 text-red-700 border-red-200">
+                    {food}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Warning Signs */}
+        <Card className="border-0 shadow-lg mt-4 bg-red-50 border-l-4 border-l-red-500">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-red-800 mb-3 flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5" />
+              {data.warningTitle}
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              {data.warnings.map((warning, i) => (
+                <div key={i} className="flex items-center gap-2 text-sm text-red-700">
+                  <span className="w-1.5 h-1.5 bg-red-400 rounded-full" />
+                  {warning}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* General Tips */}
+        <Card className="border-0 shadow-lg mt-4">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <Sun className="h-5 w-5 text-amber-500" />
+              {data.tipTitle}
+            </h3>
+            <ul className="space-y-2">
+              {data.generalTips.map((tip, i) => (
+                <li key={i} className="flex items-center gap-2 text-sm text-gray-600">
+                  <CheckCircle className="h-4 w-4 text-emerald-500 flex-shrink-0" />
+                  {tip}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

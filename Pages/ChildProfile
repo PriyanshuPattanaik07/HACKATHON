@@ -1,0 +1,292 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { 
+  ArrowLeft, Calendar, Scale, Ruler, TrendingUp, 
+  Syringe, Activity, Plus, Edit, Phone, MapPin, Heart
+} from "lucide-react";
+import { getTranslation } from "../components/translations";
+import HealthStatusBadge from "../components/HealthStatusBadge";
+import GrowthChart from "../components/GrowthChart";
+import { format } from 'date-fns';
+
+export default function ChildProfile() {
+  const [language, setLanguage] = useState('english');
+  const t = (key) => getTranslation(language, key);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const childId = urlParams.get('id');
+
+  const { data: child, isLoading } = useQuery({
+    queryKey: ['child', childId],
+    queryFn: async () => {
+      const children = await base44.entities.Child.filter({ id: childId });
+      return children[0];
+    },
+    enabled: !!childId
+  });
+
+  const { data: growthRecords = [] } = useQuery({
+    queryKey: ['growthRecords', childId],
+    queryFn: () => base44.entities.GrowthRecord.filter({ child_id: childId }, 'record_date'),
+    enabled: !!childId
+  });
+
+  const { data: vaccinations = [] } = useQuery({
+    queryKey: ['vaccinations', childId],
+    queryFn: () => base44.entities.VaccinationRecord.filter({ child_id: childId }, 'scheduled_date'),
+    enabled: !!childId
+  });
+
+  const { data: alerts = [] } = useQuery({
+    queryKey: ['alerts', childId],
+    queryFn: () => base44.entities.HealthAlert.filter({ child_id: childId, is_resolved: false }, '-created_date'),
+    enabled: !!childId
+  });
+
+  useEffect(() => {
+    if (child?.preferred_language) {
+      setLanguage(child.preferred_language);
+    }
+  }, [child]);
+
+  const calculateAge = (dob) => {
+    if (!dob) return '';
+    const birthDate = new Date(dob);
+    const today = new Date();
+    const months = (today.getFullYear() - birthDate.getFullYear()) * 12 + (today.getMonth() - birthDate.getMonth());
+    const years = Math.floor(months / 12);
+    const remainingMonths = months % 12;
+    
+    if (years === 0) {
+      return `${months} ${t('months')}`;
+    }
+    return `${years} ${t('years')} ${remainingMonths} ${t('months')}`;
+  };
+
+  const getInitials = (name) => {
+    return name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'CH';
+  };
+
+  const latestRecord = growthRecords[growthRecords.length - 1];
+  const pendingVaccinations = vaccinations.filter(v => v.status === 'pending');
+  const nextVaccination = pendingVaccinations.sort((a, b) => new Date(a.scheduled_date) - new Date(b.scheduled_date))[0];
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-emerald-500 border-t-transparent"></div>
+      </div>
+    );
+  }
+
+  if (!child) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 p-4">
+        <div className="text-center py-12">
+          <p className="text-gray-400">Child not found</p>
+          <Link to={createPageUrl('Children')}>
+            <Button className="mt-4">Go Back</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 pb-6">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+        <div className="max-w-lg mx-auto px-4 pt-4 pb-20">
+          <div className="flex items-center justify-between">
+            <Link to={createPageUrl('Children')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <Link to={createPageUrl(`EditChild?id=${child.id}`)}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <Edit className="h-5 w-5" />
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 -mt-16">
+        {/* Profile Card */}
+        <Card className="border-0 shadow-xl bg-gray-800">
+          <CardContent className="pt-6">
+            <div className="flex flex-col items-center text-center -mt-16">
+              <Avatar className="h-28 w-28 ring-4 ring-gray-800 shadow-lg">
+                <AvatarImage src={child.photo_url} alt={child.name} />
+                <AvatarFallback className="bg-gradient-to-br from-emerald-400 to-teal-500 text-white text-2xl font-bold">
+                  {getInitials(child.name)}
+                </AvatarFallback>
+              </Avatar>
+              
+              <h1 className="text-2xl font-bold text-gray-100 mt-4">{child.name}</h1>
+              <p className="text-gray-400 flex items-center gap-1.5 mt-1">
+                <Calendar className="h-4 w-4" />
+                {calculateAge(child.date_of_birth)}
+              </p>
+              
+              <div className="mt-3">
+                <HealthStatusBadge status={child.health_status || 'healthy'} t={t} size="large" />
+              </div>
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-3 gap-4 mt-6 pt-6 border-t border-gray-700">
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto bg-emerald-900/50 rounded-xl flex items-center justify-center mb-2">
+                  <Scale className="h-6 w-6 text-emerald-400" />
+                </div>
+                <p className="text-lg font-bold text-gray-100">
+                  {latestRecord?.weight || child.birth_weight || '-'}
+                </p>
+                <p className="text-xs text-gray-400">kg</p>
+              </div>
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto bg-blue-900/50 rounded-xl flex items-center justify-center mb-2">
+                  <Ruler className="h-6 w-6 text-blue-400" />
+                </div>
+                <p className="text-lg font-bold text-gray-100">
+                  {latestRecord?.height || child.birth_height || '-'}
+                </p>
+                <p className="text-xs text-gray-400">cm</p>
+              </div>
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto bg-purple-900/50 rounded-xl flex items-center justify-center mb-2">
+                  <Heart className="h-6 w-6 text-purple-400" />
+                </div>
+                <p className="text-lg font-bold text-gray-100">{child.blood_group || '-'}</p>
+                <p className="text-xs text-gray-400">Blood</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Alerts */}
+        {alerts.length > 0 && (
+          <Card className="border-0 shadow-lg mt-4 bg-amber-50 border-l-4 border-l-amber-500">
+            <CardContent className="p-4">
+              <h3 className="font-semibold text-amber-800 mb-2">{t('alerts')} ({alerts.length})</h3>
+              {alerts.slice(0, 2).map(alert => (
+                <div key={alert.id} className="text-sm text-amber-700 mb-1">
+                  • {alert.title}
+                </div>
+              ))}
+              <Link to={createPageUrl(`Alerts?child=${childId}`)}>
+                <Button variant="link" className="text-amber-700 p-0 h-auto text-sm">
+                  View all alerts →
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Quick Actions */}
+        <div className="grid grid-cols-2 gap-3 mt-4">
+          <Link to={createPageUrl(`RecordGrowth?child=${childId}`)}>
+            <Card className="border-0 shadow-md hover:shadow-lg transition-all cursor-pointer bg-gray-800">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="p-2 bg-emerald-900/50 rounded-lg">
+                  <Plus className="h-5 w-5 text-emerald-400" />
+                </div>
+                <span className="font-medium text-sm text-gray-200">{t('recordGrowth')}</span>
+              </CardContent>
+            </Card>
+          </Link>
+          
+          <Link to={createPageUrl(`GrowthHistory?child=${childId}`)}>
+            <Card className="border-0 shadow-md hover:shadow-lg transition-all cursor-pointer bg-gray-800">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="p-2 bg-blue-900/50 rounded-lg">
+                  <TrendingUp className="h-5 w-5 text-blue-400" />
+                </div>
+                <span className="font-medium text-sm text-gray-200">{t('viewHistory')}</span>
+              </CardContent>
+            </Card>
+          </Link>
+        </div>
+
+        {/* Growth Charts */}
+        {growthRecords.length > 0 && (
+          <div className="mt-4 space-y-4">
+            <GrowthChart records={growthRecords} child={child} type="weight" t={t} />
+            <GrowthChart records={growthRecords} child={child} type="height" t={t} />
+          </div>
+        )}
+
+        {/* Next Vaccination */}
+        {nextVaccination && (
+          <Card className="border-0 shadow-lg mt-4 bg-gray-800">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg flex items-center gap-2 text-gray-100">
+                <Syringe className="h-5 w-5 text-blue-400" />
+                {t('nextVaccination')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between p-3 bg-blue-900/30 rounded-xl">
+                <div>
+                  <p className="font-semibold text-blue-300">{nextVaccination.vaccine_name}</p>
+                  <p className="text-sm text-blue-400">
+                    Dose {nextVaccination.dose_number} • {format(new Date(nextVaccination.scheduled_date), 'dd MMM yyyy')}
+                  </p>
+                </div>
+                <Badge className="bg-blue-900/50 text-blue-300 hover:bg-blue-900/50">
+                  {language === 'hindi' ? 'आगामी' : 'Upcoming'}
+                </Badge>
+              </div>
+              <Link to={createPageUrl(`Vaccinations?child=${childId}`)}>
+                <Button variant="link" className="text-blue-400 p-0 h-auto text-sm mt-2">
+                  {language === 'hindi' ? 'सभी टीके देखें' : 'View all vaccinations'} →
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Parent Info */}
+        <Card className="border-0 shadow-lg mt-4 bg-gray-800">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg text-gray-100">{t('parentName')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-gray-700 rounded-lg">
+                <Phone className="h-4 w-4 text-gray-400" />
+              </div>
+              <div>
+                <p className="font-medium text-gray-200">{child.parent_name}</p>
+                <a href={`tel:${child.parent_phone}`} className="text-sm text-emerald-400">
+                  {child.parent_phone}
+                </a>
+              </div>
+            </div>
+            
+            {(child.village || child.district) && (
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-gray-700 rounded-lg">
+                  <MapPin className="h-4 w-4 text-gray-400" />
+                </div>
+                <p className="text-gray-400 text-sm">
+                  {[child.village, child.district, child.state].filter(Boolean).join(', ')}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

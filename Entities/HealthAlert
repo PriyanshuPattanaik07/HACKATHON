@@ -1,0 +1,66 @@
+{
+  "name": "HealthAlert",
+  "type": "object",
+  "properties": {
+    "child_id": {
+      "type": "string",
+      "description": "Reference to child"
+    },
+    "alert_type": {
+      "type": "string",
+      "enum": [
+        "underweight",
+        "overweight",
+        "stunting",
+        "wasting",
+        "vaccination_due",
+        "checkup_due",
+        "milestone_delay",
+        "nutrition_concern"
+      ],
+      "description": "Type of alert"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Severity level"
+    },
+    "title": {
+      "type": "string",
+      "description": "Alert title"
+    },
+    "message": {
+      "type": "string",
+      "description": "Detailed message"
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "List of recommendations"
+    },
+    "is_read": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether alert has been read"
+    },
+    "is_resolved": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether issue is resolved"
+    }
+  },
+  "required": [
+    "child_id",
+    "alert_type",
+    "severity",
+    "title",
+    "message"
+  ]
+}

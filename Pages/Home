@@ -1,0 +1,249 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { 
+  Baby, Plus, Bell, Calendar, Heart, TrendingUp, 
+  Phone, AlertTriangle, ChevronRight, Sparkles, Activity, Calculator
+} from "lucide-react";
+import LanguageSelector from "../components/LanguageSelector";
+import { getTranslation } from "../components/translations";
+import ChildCard from "../components/ChildCard";
+import SplashScreen from "../components/SplashScreen";
+
+export default function Home() {
+  const [language, setLanguage] = useState('english');
+  const [showSplash, setShowSplash] = useState(true);
+  const t = (key) => getTranslation(language, key);
+
+  useEffect(() => {
+    const loadUserLanguage = async () => {
+      try {
+        const user = await base44.auth.me();
+        if (user?.preferred_language) {
+          setLanguage(user.preferred_language);
+        }
+      } catch (e) {
+        // Not logged in or error
+      }
+    };
+    loadUserLanguage();
+  }, []);
+
+  const { data: children = [], isLoading: loadingChildren } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  const { data: alerts = [] } = useQuery({
+    queryKey: ['alerts'],
+    queryFn: () => base44.entities.HealthAlert.filter({ is_read: false }, '-created_date', 5),
+  });
+
+  const unreadAlerts = alerts.filter(a => !a.is_read);
+
+  if (showSplash) {
+    return <SplashScreen onComplete={() => setShowSplash(false)} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-6">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-white/20 rounded-xl backdrop-blur-sm">
+                <Baby className="h-7 w-7" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold">{t('appName')}</h1>
+                <p className="text-emerald-100 text-sm">{t('tagline')}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link to={createPageUrl('Alerts')}>
+                <Button variant="ghost" size="icon" className="text-white hover:bg-white/20 relative">
+                  <Bell className="h-5 w-5" />
+                  {unreadAlerts.length > 0 && (
+                    <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 rounded-full text-xs flex items-center justify-center">
+                      {unreadAlerts.length}
+                    </span>
+                  )}
+                </Button>
+              </Link>
+            </div>
+          </div>
+          
+          <div className="bg-white/10 backdrop-blur-sm rounded-xl p-3">
+            <LanguageSelector 
+              value={language} 
+              onChange={setLanguage}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+        {/* Quick Actions */}
+        <div className="grid grid-cols-2 gap-3">
+          <Link to={createPageUrl('AddChild')}>
+            <Card className="border-0 shadow-md hover:shadow-lg transition-all bg-gradient-to-br from-emerald-500 to-teal-500 text-white cursor-pointer">
+              <CardContent className="p-4 flex flex-col items-center justify-center gap-2">
+                <div className="p-3 bg-white/20 rounded-full">
+                  <Plus className="h-6 w-6" />
+                </div>
+                <span className="font-medium text-sm">{t('addChild')}</span>
+              </CardContent>
+            </Card>
+          </Link>
+          
+          <Link to={createPageUrl('NutritionGuide')}>
+            <Card className="border-0 shadow-md hover:shadow-lg transition-all bg-gradient-to-br from-orange-400 to-amber-500 text-white cursor-pointer">
+              <CardContent className="p-4 flex flex-col items-center justify-center gap-2">
+                <div className="p-3 bg-white/20 rounded-full">
+                  <Heart className="h-6 w-6" />
+                </div>
+                <span className="font-medium text-sm">{t('nutrition')}</span>
+              </CardContent>
+            </Card>
+          </Link>
+        </div>
+
+        {/* Daily Tips */}
+        <Card className="border-0 shadow-lg bg-gradient-to-r from-violet-500 to-purple-600 text-white overflow-hidden">
+          <CardContent className="p-5">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-white/20 rounded-lg">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-semibold mb-1">{t('dailyTips')}</h3>
+                <p className="text-sm text-white/90 leading-relaxed">
+                  {language === 'hindi' 
+                    ? "बच्चे को हर 2-3 घंटे में स्तनपान कराएं। माँ का दूध सबसे अच्छा पोषण है।"
+                    : "Breastfeed your baby every 2-3 hours. Mother's milk is the best nutrition."}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Children List */}
+        <div>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-100">{t('children')}</h2>
+            <Link to={createPageUrl('Children')}>
+              <Button variant="ghost" size="sm" className="text-emerald-600 hover:text-emerald-700">
+                View All <ChevronRight className="h-4 w-4 ml-1" />
+              </Button>
+            </Link>
+          </div>
+          
+          {loadingChildren ? (
+            <div className="space-y-3">
+              {[1, 2].map(i => (
+                <div key={i} className="h-28 bg-white/50 rounded-xl animate-pulse" />
+              ))}
+            </div>
+          ) : children.length === 0 ? (
+            <Card className="border-2 border-dashed border-gray-600 bg-gray-800/50">
+              <CardContent className="p-8 text-center">
+                <div className="mx-auto w-16 h-16 bg-emerald-900/50 rounded-full flex items-center justify-center mb-4">
+                                      <Baby className="h-8 w-8 text-emerald-400" />
+                                    </div>
+                                    <h3 className="font-medium text-gray-100 mb-1">{t('noChildren')}</h3>
+                                    <p className="text-gray-400 text-sm mb-4">{t('addFirstChild')}</p>
+                <Link to={createPageUrl('AddChild')}>
+                  <Button className="bg-emerald-600 hover:bg-emerald-700">
+                    <Plus className="h-4 w-4 mr-2" />
+                    {t('addChild')}
+                  </Button>
+                </Link>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {children.slice(0, 3).map(child => (
+                <ChildCard key={child.id} child={child} t={t} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Emergency Help */}
+        <Card className="border-0 shadow-lg bg-red-50 border-l-4 border-l-red-500">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-red-100 rounded-lg">
+                  <Phone className="h-5 w-5 text-red-600" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-red-800">{t('emergencyHelp')}</h3>
+                  <p className="text-sm text-red-600">108 - {t('nearestHospital')}</p>
+                </div>
+              </div>
+              <a href="tel:108">
+                <Button variant="destructive" size="sm">
+                  {t('callDoctor')}
+                </Button>
+              </a>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Quick Links */}
+        <div className="grid grid-cols-4 gap-2">
+          <Link to={createPageUrl('Vaccinations')}>
+            <Card className="border-0 shadow-md hover:shadow-lg transition-all bg-gray-800">
+                              <CardContent className="p-3 text-center">
+                                <div className="mx-auto w-10 h-10 bg-blue-900/50 rounded-xl flex items-center justify-center mb-1.5">
+                                  <Calendar className="h-5 w-5 text-blue-400" />
+                                </div>
+                                <span className="text-xs font-medium text-gray-300">{t('vaccinations')}</span>
+                              </CardContent>
+                            </Card>
+                          </Link>
+
+                          <Link to={createPageUrl('GrowthTracker')}>
+                            <Card className="border-0 shadow-md hover:shadow-lg transition-all bg-gray-800">
+                              <CardContent className="p-3 text-center">
+                                <div className="mx-auto w-10 h-10 bg-emerald-900/50 rounded-xl flex items-center justify-center mb-1.5">
+                                  <TrendingUp className="h-5 w-5 text-emerald-400" />
+                                </div>
+                                <span className="text-xs font-medium text-gray-300">{t('growthTracker')}</span>
+                              </CardContent>
+                            </Card>
+                          </Link>
+
+                          <Link to={createPageUrl('Milestones')}>
+                            <Card className="border-0 shadow-md hover:shadow-lg transition-all bg-gray-800">
+                              <CardContent className="p-3 text-center">
+                                <div className="mx-auto w-10 h-10 bg-purple-900/50 rounded-xl flex items-center justify-center mb-1.5">
+                                  <Activity className="h-5 w-5 text-purple-400" />
+                                </div>
+                                <span className="text-xs font-medium text-gray-300">{t('milestones')}</span>
+                              </CardContent>
+                            </Card>
+                          </Link>
+          
+          <Link to={createPageUrl('BMICalculator')}>
+                        <Card className="border-0 shadow-md hover:shadow-lg transition-all bg-gradient-to-br from-violet-500 to-purple-500">
+                          <CardContent className="p-3 text-center">
+                            <div className="mx-auto w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center mb-1.5">
+                              <Calculator className="h-5 w-5 text-white" />
+                            </div>
+                            <span className="text-xs font-medium text-white">BMI</span>
+                          </CardContent>
+                        </Card>
+                      </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

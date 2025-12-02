@@ -1,0 +1,319 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, Activity, CheckCircle, Circle, Baby, Footprints, MessageCircle, Users, Brain } from "lucide-react";
+import { getTranslation } from "../components/translations";
+import { developmentalMilestones } from "../components/growthStandards";
+
+const milestoneTranslations = {
+  hindi: {
+    motor: {
+      name: 'शारीरिक विकास',
+      icon: Footprints,
+      milestones: {
+        'Head control': 'सिर उठाना',
+        'Rolls over': 'करवट लेना',
+        'Sits without support': 'बिना सहारे बैठना',
+        'Crawls': 'घुटनों के बल चलना',
+        'Stands with support': 'सहारे से खड़ा होना',
+        'Walks with support': 'सहारे से चलना',
+        'Walks independently': 'अकेले चलना',
+        'Runs': 'दौड़ना',
+        'Climbs stairs': 'सीढ़ियां चढ़ना',
+        'Jumps with both feet': 'दोनों पैरों से कूदना'
+      }
+    },
+    language: {
+      name: 'भाषा विकास',
+      icon: MessageCircle,
+      milestones: {
+        'Coos and babbles': 'गुनगुनाना',
+        'Responds to name': 'नाम पर प्रतिक्रिया',
+        'Says mama/papa': 'मामा/पापा बोलना',
+        'Says 2-3 words': '2-3 शब्द बोलना',
+        'Says 10-20 words': '10-20 शब्द बोलना',
+        '2-word sentences': '2 शब्दों के वाक्य',
+        '3-word sentences': '3 शब्दों के वाक्य',
+        'Full sentences': 'पूरे वाक्य'
+      }
+    },
+    social: {
+      name: 'सामाजिक विकास',
+      icon: Users,
+      milestones: {
+        'Social smile': 'मुस्कुराना',
+        'Recognizes parents': 'माता-पिता को पहचानना',
+        'Stranger anxiety': 'अजनबियों से डर',
+        'Plays peek-a-boo': 'लुका-छुपी खेलना',
+        'Waves bye-bye': 'बाय-बाय करना',
+        'Parallel play': 'साथ में खेलना',
+        'Cooperative play': 'मिलकर खेलना'
+      }
+    },
+    cognitive: {
+      name: 'मानसिक विकास',
+      icon: Brain,
+      milestones: {
+        'Follows moving objects': 'चीज़ों को देखना',
+        'Reaches for objects': 'चीज़ें पकड़ना',
+        'Object permanence': 'वस्तु स्थायित्व',
+        'Points to objects': 'चीज़ों की ओर इशारा',
+        'Identifies body parts': 'शरीर के अंग पहचानना',
+        'Sorts by shape/color': 'आकार/रंग से छांटना',
+        'Counts to 10': '10 तक गिनती'
+      }
+    }
+  },
+  english: {
+    motor: { name: 'Motor Skills', icon: Footprints },
+    language: { name: 'Language', icon: MessageCircle },
+    social: { name: 'Social', icon: Users },
+    cognitive: { name: 'Cognitive', icon: Brain }
+  }
+};
+
+export default function Milestones() {
+  const queryClient = useQueryClient();
+  const [language, setLanguage] = useState('english');
+  const [selectedChild, setSelectedChild] = useState('');
+  const [selectedType, setSelectedType] = useState('motor');
+  const t = (key) => getTranslation(language, key);
+
+  const { data: children = [] } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  useEffect(() => {
+    if (children.length > 0 && !selectedChild) {
+      setSelectedChild(children[0].id);
+    }
+  }, [children, selectedChild]);
+
+  const selectedChildData = children.find(c => c.id === selectedChild);
+
+  const { data: childMilestones = [] } = useQuery({
+    queryKey: ['milestones', selectedChild],
+    queryFn: () => base44.entities.Milestone.filter({ child_id: selectedChild }),
+    enabled: !!selectedChild
+  });
+
+  const toggleMilestoneMutation = useMutation({
+    mutationFn: async ({ milestone, achieved }) => {
+      const existing = childMilestones.find(m => 
+        m.milestone_name === milestone.name && m.milestone_type === milestone.type
+      );
+      
+      if (existing) {
+        await base44.entities.Milestone.update(existing.id, {
+          status: achieved ? 'achieved' : 'pending',
+          achieved_date: achieved ? new Date().toISOString().split('T')[0] : null
+        });
+      } else {
+        await base44.entities.Milestone.create({
+          child_id: selectedChild,
+          milestone_type: milestone.type,
+          milestone_name: milestone.name,
+          expected_age_months: milestone.ageMonths,
+          status: achieved ? 'achieved' : 'pending',
+          achieved_date: achieved ? new Date().toISOString().split('T')[0] : null
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['milestones', selectedChild] });
+    }
+  });
+
+  const getAgeMonths = () => {
+    if (!selectedChildData?.date_of_birth) return 0;
+    const dob = new Date(selectedChildData.date_of_birth);
+    const today = new Date();
+    return Math.floor((today - dob) / (1000 * 60 * 60 * 24 * 30.44));
+  };
+
+  const isMilestoneAchieved = (milestone) => {
+    return childMilestones.some(m => 
+      m.milestone_name === milestone.name && 
+      m.milestone_type === milestone.type && 
+      m.status === 'achieved'
+    );
+  };
+
+  const filteredMilestones = developmentalMilestones.filter(m => m.type === selectedType);
+  const achievedCount = filteredMilestones.filter(m => isMilestoneAchieved(m)).length;
+  const progress = (achievedCount / filteredMilestones.length) * 100;
+
+  const getMilestoneName = (milestone) => {
+    if (language === 'hindi' && milestoneTranslations.hindi[milestone.type]?.milestones?.[milestone.name]) {
+      return milestoneTranslations.hindi[milestone.type].milestones[milestone.name];
+    }
+    return milestone.name;
+  };
+
+  const ageMonths = getAgeMonths();
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 pb-6">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Link to={createPageUrl('Home')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">{t('milestones')}</h1>
+              <p className="text-purple-100 text-sm">
+                {language === 'hindi' ? 'विकास के पड़ाव' : 'Developmental Milestones'}
+              </p>
+            </div>
+          </div>
+
+          {/* Child Selector */}
+          {children.length > 0 && (
+            <Select value={selectedChild} onValueChange={setSelectedChild}>
+              <SelectTrigger className="bg-white/90 border-0 h-11">
+                <SelectValue placeholder={language === 'hindi' ? 'बच्चा चुनें' : 'Select Child'} />
+              </SelectTrigger>
+              <SelectContent>
+                {children.map(child => (
+                  <SelectItem key={child.id} value={child.id}>
+                    {child.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-4 space-y-4">
+        {children.length === 0 ? (
+          <Card className="border-0 shadow-md">
+            <CardContent className="p-8 text-center">
+              <Baby className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+              <p className="text-gray-500 mb-4">{t('noChildren')}</p>
+              <Link to={createPageUrl('AddChild')}>
+                <Button className="bg-purple-600 hover:bg-purple-700">
+                  {t('addChild')}
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* Category Tabs */}
+            <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4">
+              {['motor', 'language', 'social', 'cognitive'].map(type => {
+                const config = milestoneTranslations[language]?.[type] || milestoneTranslations.english[type];
+                const Icon = config.icon;
+                return (
+                  <Button
+                    key={type}
+                    variant={selectedType === type ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSelectedType(type)}
+                    className={`flex items-center gap-1 ${selectedType === type ? 'bg-purple-600' : ''}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {config.name}
+                  </Button>
+                );
+              })}
+            </div>
+
+            {/* Progress */}
+            <Card className="border-0 shadow-lg">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-medium text-gray-700">
+                    {language === 'hindi' ? 'प्रगति' : 'Progress'}
+                  </span>
+                  <span className="text-sm text-gray-500">
+                    {achievedCount}/{filteredMilestones.length}
+                  </span>
+                </div>
+                <Progress value={progress} className="h-2" />
+              </CardContent>
+            </Card>
+
+            {/* Milestones List */}
+            <Card className="border-0 shadow-lg">
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  {filteredMilestones.map((milestone, index) => {
+                    const achieved = isMilestoneAchieved(milestone);
+                    const isPastDue = milestone.ageMonths <= ageMonths && !achieved;
+                    const isCurrent = milestone.ageMonths > ageMonths - 3 && milestone.ageMonths <= ageMonths + 3;
+                    
+                    return (
+                      <div 
+                        key={index}
+                        className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
+                          achieved ? 'bg-emerald-50 border-emerald-200' :
+                          isPastDue ? 'bg-amber-50 border-amber-200' :
+                          isCurrent ? 'bg-purple-50 border-purple-200' :
+                          'bg-gray-50 border-gray-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => toggleMilestoneMutation.mutate({ milestone, achieved: !achieved })}
+                            className={`p-1 rounded-full transition-colors ${
+                              achieved ? 'text-emerald-600' : 'text-gray-400 hover:text-gray-600'
+                            }`}
+                          >
+                            {achieved ? (
+                              <CheckCircle className="h-6 w-6" />
+                            ) : (
+                              <Circle className="h-6 w-6" />
+                            )}
+                          </button>
+                          <div>
+                            <p className={`font-medium ${achieved ? 'text-emerald-800' : 'text-gray-800'}`}>
+                              {getMilestoneName(milestone)}
+                            </p>
+                            <p className="text-sm text-gray-500">
+                              {milestone.ageMonths} {language === 'hindi' ? 'महीने' : 'months'}
+                            </p>
+                          </div>
+                        </div>
+                        <div>
+                          {achieved && (
+                            <Badge className="bg-emerald-100 text-emerald-700">
+                              ✓
+                            </Badge>
+                          )}
+                          {isPastDue && !achieved && (
+                            <Badge className="bg-amber-100 text-amber-700">
+                              {language === 'hindi' ? 'देरी' : 'Delayed'}
+                            </Badge>
+                          )}
+                          {isCurrent && !achieved && !isPastDue && (
+                            <Badge className="bg-purple-100 text-purple-700">
+                              {language === 'hindi' ? 'अभी' : 'Now'}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

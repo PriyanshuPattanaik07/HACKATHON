@@ -1,0 +1,791 @@
+import React, { useState } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useNavigate, Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, Baby, Loader2, Scale, Ruler, Syringe, Activity, CheckCircle, AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+export default function ManualDataEntry() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState('child');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+
+  // Child form state
+  const [childData, setChildData] = useState({
+    unique_id: '',
+    name: '',
+    date_of_birth: '',
+    gender: '',
+    birth_weight: '',
+    birth_height: '',
+    blood_group: 'unknown',
+    parent_name: '',
+    parent_phone: '',
+    village: '',
+    district: '',
+    state: '',
+    preferred_language: 'hindi',
+    health_status: 'healthy',
+    last_checkup_date: ''
+  });
+
+  // Growth record form state
+  const [growthData, setGrowthData] = useState({
+    child_id: '',
+    record_date: '',
+    age_months: '',
+    weight: '',
+    height: '',
+    head_circumference: '',
+    muac: '',
+    weight_for_age_zscore: '',
+    height_for_age_zscore: '',
+    weight_for_height_zscore: '',
+    bmi: '',
+    status: 'normal',
+    notes: ''
+  });
+
+  // Vaccination record form state
+  const [vaccinationData, setVaccinationData] = useState({
+    child_id: '',
+    vaccine_name: '',
+    dose_number: '',
+    scheduled_date: '',
+    administered_date: '',
+    status: 'pending',
+    administered_by: '',
+    location: '',
+    notes: ''
+  });
+
+  // Milestone form state
+  const [milestoneData, setMilestoneData] = useState({
+    child_id: '',
+    milestone_type: 'motor',
+    milestone_name: '',
+    expected_age_months: '',
+    achieved_date: '',
+    status: 'pending',
+    notes: ''
+  });
+
+  const showMessage = (type, message) => {
+    if (type === 'success') {
+      setSuccessMessage(message);
+      setErrorMessage('');
+    } else {
+      setErrorMessage(message);
+      setSuccessMessage('');
+    }
+    setTimeout(() => {
+      setSuccessMessage('');
+      setErrorMessage('');
+    }, 3000);
+  };
+
+  // Mutations
+  const childMutation = useMutation({
+    mutationFn: (data) => base44.entities.Child.create({
+      ...data,
+      birth_weight: data.birth_weight ? parseFloat(data.birth_weight) : null,
+      birth_height: data.birth_height ? parseFloat(data.birth_height) : null
+    }),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['children'] });
+      showMessage('success', `Child "${result.name}" added successfully! ID: ${result.id}`);
+      setChildData({
+        unique_id: '', name: '', date_of_birth: '', gender: '', birth_weight: '',
+        birth_height: '', blood_group: 'unknown', parent_name: '', parent_phone: '',
+        village: '', district: '', state: '', preferred_language: 'hindi',
+        health_status: 'healthy', last_checkup_date: ''
+      });
+    },
+    onError: (error) => showMessage('error', `Error: ${error.message}`)
+  });
+
+  const growthMutation = useMutation({
+    mutationFn: (data) => base44.entities.GrowthRecord.create({
+      ...data,
+      age_months: data.age_months ? parseInt(data.age_months) : null,
+      weight: data.weight ? parseFloat(data.weight) : null,
+      height: data.height ? parseFloat(data.height) : null,
+      head_circumference: data.head_circumference ? parseFloat(data.head_circumference) : null,
+      muac: data.muac ? parseFloat(data.muac) : null,
+      weight_for_age_zscore: data.weight_for_age_zscore ? parseFloat(data.weight_for_age_zscore) : null,
+      height_for_age_zscore: data.height_for_age_zscore ? parseFloat(data.height_for_age_zscore) : null,
+      weight_for_height_zscore: data.weight_for_height_zscore ? parseFloat(data.weight_for_height_zscore) : null,
+      bmi: data.bmi ? parseFloat(data.bmi) : null
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['growthRecords'] });
+      showMessage('success', 'Growth record added successfully!');
+      setGrowthData({
+        child_id: '', record_date: '', age_months: '', weight: '', height: '',
+        head_circumference: '', muac: '', weight_for_age_zscore: '', height_for_age_zscore: '',
+        weight_for_height_zscore: '', bmi: '', status: 'normal', notes: ''
+      });
+    },
+    onError: (error) => showMessage('error', `Error: ${error.message}`)
+  });
+
+  const vaccinationMutation = useMutation({
+    mutationFn: (data) => base44.entities.VaccinationRecord.create({
+      ...data,
+      dose_number: data.dose_number ? parseInt(data.dose_number) : null
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vaccinations'] });
+      showMessage('success', 'Vaccination record added successfully!');
+      setVaccinationData({
+        child_id: '', vaccine_name: '', dose_number: '', scheduled_date: '',
+        administered_date: '', status: 'pending', administered_by: '', location: '', notes: ''
+      });
+    },
+    onError: (error) => showMessage('error', `Error: ${error.message}`)
+  });
+
+  const milestoneMutation = useMutation({
+    mutationFn: (data) => base44.entities.Milestone.create({
+      ...data,
+      expected_age_months: data.expected_age_months ? parseInt(data.expected_age_months) : null
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['milestones'] });
+      showMessage('success', 'Milestone added successfully!');
+      setMilestoneData({
+        child_id: '', milestone_type: 'motor', milestone_name: '',
+        expected_age_months: '', achieved_date: '', status: 'pending', notes: ''
+      });
+    },
+    onError: (error) => showMessage('error', `Error: ${error.message}`)
+  });
+
+  const indianStates = [
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
+    "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka",
+    "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram",
+    "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu",
+    "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal"
+  ];
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-amber-600 to-orange-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3">
+            <Link to={createPageUrl('Settings')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">Manual Data Entry</h1>
+              <p className="text-amber-100 text-sm">Enter data manually for recovery</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6">
+        {/* Status Messages */}
+        {successMessage && (
+          <Alert className="mb-4 bg-emerald-900/50 border-emerald-700">
+            <CheckCircle className="h-4 w-4 text-emerald-400" />
+            <AlertDescription className="text-emerald-200">{successMessage}</AlertDescription>
+          </Alert>
+        )}
+        {errorMessage && (
+          <Alert className="mb-4 bg-red-900/50 border-red-700">
+            <AlertCircle className="h-4 w-4 text-red-400" />
+            <AlertDescription className="text-red-200">{errorMessage}</AlertDescription>
+          </Alert>
+        )}
+
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="grid grid-cols-4 mb-6 bg-gray-800">
+            <TabsTrigger value="child" className="text-xs data-[state=active]:bg-emerald-600">
+              <Baby className="h-4 w-4 mr-1" />Child
+            </TabsTrigger>
+            <TabsTrigger value="growth" className="text-xs data-[state=active]:bg-blue-600">
+              <Scale className="h-4 w-4 mr-1" />Growth
+            </TabsTrigger>
+            <TabsTrigger value="vaccine" className="text-xs data-[state=active]:bg-purple-600">
+              <Syringe className="h-4 w-4 mr-1" />Vaccine
+            </TabsTrigger>
+            <TabsTrigger value="milestone" className="text-xs data-[state=active]:bg-orange-600">
+              <Activity className="h-4 w-4 mr-1" />Milestone
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Child Entry Tab */}
+          <TabsContent value="child">
+            <Card className="border-0 shadow-lg bg-gray-800">
+              <CardHeader>
+                <CardTitle className="text-gray-100">Add Child Record</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Unique ID</Label>
+                    <Input 
+                      value={childData.unique_id}
+                      onChange={(e) => setChildData({...childData, unique_id: e.target.value})}
+                      placeholder="IND-XX-001"
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Name *</Label>
+                    <Input 
+                      value={childData.name}
+                      onChange={(e) => setChildData({...childData, name: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Date of Birth *</Label>
+                    <Input 
+                      type="date"
+                      value={childData.date_of_birth}
+                      onChange={(e) => setChildData({...childData, date_of_birth: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Gender *</Label>
+                    <Select value={childData.gender} onValueChange={(v) => setChildData({...childData, gender: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue placeholder="Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="male">Male</SelectItem>
+                        <SelectItem value="female">Female</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Birth Weight (kg)</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={childData.birth_weight}
+                      onChange={(e) => setChildData({...childData, birth_weight: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Birth Height (cm)</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={childData.birth_height}
+                      onChange={(e) => setChildData({...childData, birth_height: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Blood Group</Label>
+                    <Select value={childData.blood_group} onValueChange={(v) => setChildData({...childData, blood_group: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown'].map(bg => (
+                          <SelectItem key={bg} value={bg}>{bg}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Parent Name *</Label>
+                    <Input 
+                      value={childData.parent_name}
+                      onChange={(e) => setChildData({...childData, parent_name: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Parent Phone</Label>
+                    <Input 
+                      value={childData.parent_phone}
+                      onChange={(e) => setChildData({...childData, parent_phone: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Village</Label>
+                    <Input 
+                      value={childData.village}
+                      onChange={(e) => setChildData({...childData, village: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">District</Label>
+                    <Input 
+                      value={childData.district}
+                      onChange={(e) => setChildData({...childData, district: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">State</Label>
+                    <Select value={childData.state} onValueChange={(v) => setChildData({...childData, state: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue placeholder="Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {indianStates.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Health Status</Label>
+                    <Select value={childData.health_status} onValueChange={(v) => setChildData({...childData, health_status: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['healthy', 'underweight', 'severely_underweight', 'overweight', 'stunted', 'wasted', 'needs_attention'].map(s => (
+                          <SelectItem key={s} value={s}>{s.replace(/_/g, ' ')}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Last Checkup Date</Label>
+                    <Input 
+                      type="date"
+                      value={childData.last_checkup_date}
+                      onChange={(e) => setChildData({...childData, last_checkup_date: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <Button 
+                  onClick={() => childMutation.mutate(childData)}
+                  disabled={childMutation.isPending || !childData.name || !childData.date_of_birth || !childData.gender || !childData.parent_name}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700"
+                >
+                  {childMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                  Add Child Record
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Growth Entry Tab */}
+          <TabsContent value="growth">
+            <Card className="border-0 shadow-lg bg-gray-800">
+              <CardHeader>
+                <CardTitle className="text-gray-100">Add Growth Record</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Child ID *</Label>
+                  <Input 
+                    value={growthData.child_id}
+                    onChange={(e) => setGrowthData({...growthData, child_id: e.target.value})}
+                    placeholder="Enter child's system ID"
+                    required
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Record Date *</Label>
+                    <Input 
+                      type="date"
+                      value={growthData.record_date}
+                      onChange={(e) => setGrowthData({...growthData, record_date: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Age (months)</Label>
+                    <Input 
+                      type="number"
+                      value={growthData.age_months}
+                      onChange={(e) => setGrowthData({...growthData, age_months: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Weight (kg) *</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={growthData.weight}
+                      onChange={(e) => setGrowthData({...growthData, weight: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Height (cm) *</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={growthData.height}
+                      onChange={(e) => setGrowthData({...growthData, height: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Head Circumference (cm)</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={growthData.head_circumference}
+                      onChange={(e) => setGrowthData({...growthData, head_circumference: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">MUAC (cm)</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={growthData.muac}
+                      onChange={(e) => setGrowthData({...growthData, muac: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">WAZ</Label>
+                    <Input 
+                      type="number" step="0.01"
+                      value={growthData.weight_for_age_zscore}
+                      onChange={(e) => setGrowthData({...growthData, weight_for_age_zscore: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">HAZ</Label>
+                    <Input 
+                      type="number" step="0.01"
+                      value={growthData.height_for_age_zscore}
+                      onChange={(e) => setGrowthData({...growthData, height_for_age_zscore: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">WHZ</Label>
+                    <Input 
+                      type="number" step="0.01"
+                      value={growthData.weight_for_height_zscore}
+                      onChange={(e) => setGrowthData({...growthData, weight_for_height_zscore: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">BMI</Label>
+                    <Input 
+                      type="number" step="0.1"
+                      value={growthData.bmi}
+                      onChange={(e) => setGrowthData({...growthData, bmi: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Status</Label>
+                    <Select value={growthData.status} onValueChange={(v) => setGrowthData({...growthData, status: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['normal', 'mild_underweight', 'moderate_underweight', 'severe_underweight', 'overweight', 'obese', 'stunted', 'wasted'].map(s => (
+                          <SelectItem key={s} value={s}>{s.replace(/_/g, ' ')}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Notes</Label>
+                  <Textarea 
+                    value={growthData.notes}
+                    onChange={(e) => setGrowthData({...growthData, notes: e.target.value})}
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <Button 
+                  onClick={() => growthMutation.mutate(growthData)}
+                  disabled={growthMutation.isPending || !growthData.child_id || !growthData.record_date || !growthData.weight || !growthData.height}
+                  className="w-full bg-blue-600 hover:bg-blue-700"
+                >
+                  {growthMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                  Add Growth Record
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Vaccination Entry Tab */}
+          <TabsContent value="vaccine">
+            <Card className="border-0 shadow-lg bg-gray-800">
+              <CardHeader>
+                <CardTitle className="text-gray-100">Add Vaccination Record</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Child ID *</Label>
+                  <Input 
+                    value={vaccinationData.child_id}
+                    onChange={(e) => setVaccinationData({...vaccinationData, child_id: e.target.value})}
+                    placeholder="Enter child's system ID"
+                    required
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Vaccine Name *</Label>
+                    <Input 
+                      value={vaccinationData.vaccine_name}
+                      onChange={(e) => setVaccinationData({...vaccinationData, vaccine_name: e.target.value})}
+                      placeholder="e.g. BCG, OPV, DPT"
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Dose Number *</Label>
+                    <Input 
+                      type="number"
+                      value={vaccinationData.dose_number}
+                      onChange={(e) => setVaccinationData({...vaccinationData, dose_number: e.target.value})}
+                      placeholder="1, 2, 3..."
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Scheduled Date *</Label>
+                    <Input 
+                      type="date"
+                      value={vaccinationData.scheduled_date}
+                      onChange={(e) => setVaccinationData({...vaccinationData, scheduled_date: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Administered Date</Label>
+                    <Input 
+                      type="date"
+                      value={vaccinationData.administered_date}
+                      onChange={(e) => setVaccinationData({...vaccinationData, administered_date: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Status</Label>
+                    <Select value={vaccinationData.status} onValueChange={(v) => setVaccinationData({...vaccinationData, status: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['pending', 'completed', 'missed', 'delayed'].map(s => (
+                          <SelectItem key={s} value={s}>{s}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Administered By</Label>
+                    <Input 
+                      value={vaccinationData.administered_by}
+                      onChange={(e) => setVaccinationData({...vaccinationData, administered_by: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Location</Label>
+                  <Input 
+                    value={vaccinationData.location}
+                    onChange={(e) => setVaccinationData({...vaccinationData, location: e.target.value})}
+                    placeholder="Hospital/Clinic name"
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Notes</Label>
+                  <Textarea 
+                    value={vaccinationData.notes}
+                    onChange={(e) => setVaccinationData({...vaccinationData, notes: e.target.value})}
+                    placeholder="Any reactions or observations"
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <Button 
+                  onClick={() => vaccinationMutation.mutate(vaccinationData)}
+                  disabled={vaccinationMutation.isPending || !vaccinationData.child_id || !vaccinationData.vaccine_name || !vaccinationData.dose_number || !vaccinationData.scheduled_date}
+                  className="w-full bg-purple-600 hover:bg-purple-700"
+                >
+                  {vaccinationMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                  Add Vaccination Record
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Milestone Entry Tab */}
+          <TabsContent value="milestone">
+            <Card className="border-0 shadow-lg bg-gray-800">
+              <CardHeader>
+                <CardTitle className="text-gray-100">Add Milestone Record</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Child ID *</Label>
+                  <Input 
+                    value={milestoneData.child_id}
+                    onChange={(e) => setMilestoneData({...milestoneData, child_id: e.target.value})}
+                    placeholder="Enter child's system ID"
+                    required
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Milestone Type *</Label>
+                    <Select value={milestoneData.milestone_type} onValueChange={(v) => setMilestoneData({...milestoneData, milestone_type: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['motor', 'cognitive', 'language', 'social', 'feeding'].map(t => (
+                          <SelectItem key={t} value={t}>{t}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Expected Age (months) *</Label>
+                    <Input 
+                      type="number"
+                      value={milestoneData.expected_age_months}
+                      onChange={(e) => setMilestoneData({...milestoneData, expected_age_months: e.target.value})}
+                      required
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Milestone Name *</Label>
+                  <Input 
+                    value={milestoneData.milestone_name}
+                    onChange={(e) => setMilestoneData({...milestoneData, milestone_name: e.target.value})}
+                    placeholder="e.g. Walks independently, Says first words"
+                    required
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Achieved Date</Label>
+                    <Input 
+                      type="date"
+                      value={milestoneData.achieved_date}
+                      onChange={(e) => setMilestoneData({...milestoneData, achieved_date: e.target.value})}
+                      className="bg-gray-700 border-gray-600 text-gray-100"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-gray-300">Status</Label>
+                    <Select value={milestoneData.status} onValueChange={(v) => setMilestoneData({...milestoneData, status: v})}>
+                      <SelectTrigger className="bg-gray-700 border-gray-600 text-gray-100">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['pending', 'achieved', 'delayed', 'concern'].map(s => (
+                          <SelectItem key={s} value={s}>{s}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Notes</Label>
+                  <Textarea 
+                    value={milestoneData.notes}
+                    onChange={(e) => setMilestoneData({...milestoneData, notes: e.target.value})}
+                    placeholder="Additional observations"
+                    className="bg-gray-700 border-gray-600 text-gray-100"
+                  />
+                </div>
+
+                <Button 
+                  onClick={() => milestoneMutation.mutate(milestoneData)}
+                  disabled={milestoneMutation.isPending || !milestoneData.child_id || !milestoneData.milestone_name || !milestoneData.expected_age_months}
+                  className="w-full bg-orange-600 hover:bg-orange-700"
+                >
+                  {milestoneMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                  Add Milestone Record
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

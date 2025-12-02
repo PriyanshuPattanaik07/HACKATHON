@@ -1,0 +1,182 @@
+import React from 'react';
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { ChevronRight, Calendar, Ruler, Scale, AlertTriangle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import HealthStatusBadge from "./HealthStatusBadge";
+import { getWeightForAgeZScore, getHeightForAgeZScore } from "./growthStandards";
+
+export default function ChildCard({ child, t }) {
+  // Calculate age in months
+  const getAgeInMonths = (dob) => {
+    if (!dob) return 0;
+    const birthDate = new Date(dob);
+    const today = new Date();
+    return (today.getFullYear() - birthDate.getFullYear()) * 12 + (today.getMonth() - birthDate.getMonth());
+  };
+
+  // Calculate age display
+  const calculateAge = (dob) => {
+    const birthDate = new Date(dob);
+    const today = new Date();
+    const months = (today.getFullYear() - birthDate.getFullYear()) * 12 + (today.getMonth() - birthDate.getMonth());
+    const years = Math.floor(months / 12);
+    const remainingMonths = months % 12;
+    
+    let ageCategory = '';
+    if (years < 3) {
+      ageCategory = ' (U3)';
+    } else if (years < 6) {
+      ageCategory = ' (U6)';
+    }
+    
+    if (years === 0) {
+      return `${months} ${t('months')}${ageCategory}`;
+    }
+    return `${years} ${t('years')} ${remainingMonths} ${t('months')}${ageCategory}`;
+  };
+
+  const getInitials = (name) => {
+    return name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'CH';
+  };
+
+  // Calculate Z-scores
+  const ageMonths = getAgeInMonths(child.date_of_birth);
+  const weight = child.birth_weight;
+  const height = child.birth_height;
+  const gender = child.gender || 'male';
+
+  const wazScore = weight && ageMonths >= 0 ? getWeightForAgeZScore(weight, ageMonths, gender) : null;
+  const hazScore = height && ageMonths >= 0 ? getHeightForAgeZScore(height, ageMonths, gender) : null;
+  
+  // Calculate WHZ manually since function may not exist
+  const calculateWHZ = (w, h, g) => {
+    if (!w || !h) return null;
+    const weightForHeightBoys = {
+      45: { median: 2.4, sd: 0.3 }, 50: { median: 3.4, sd: 0.4 }, 55: { median: 4.6, sd: 0.5 },
+      60: { median: 5.9, sd: 0.6 }, 65: { median: 7.4, sd: 0.8 }, 70: { median: 8.6, sd: 0.9 },
+      75: { median: 9.6, sd: 1.0 }, 80: { median: 10.4, sd: 1.1 }, 85: { median: 11.2, sd: 1.2 },
+      90: { median: 12.2, sd: 1.3 }, 95: { median: 13.3, sd: 1.4 }, 100: { median: 14.8, sd: 1.6 },
+      105: { median: 16.5, sd: 1.8 }, 110: { median: 18.3, sd: 2.1 }
+    };
+    const weightForHeightGirls = {
+      45: { median: 2.3, sd: 0.3 }, 50: { median: 3.2, sd: 0.4 }, 55: { median: 4.4, sd: 0.5 },
+      60: { median: 5.7, sd: 0.6 }, 65: { median: 7.1, sd: 0.7 }, 70: { median: 8.2, sd: 0.9 },
+      75: { median: 9.1, sd: 1.0 }, 80: { median: 10.0, sd: 1.1 }, 85: { median: 10.8, sd: 1.2 },
+      90: { median: 11.8, sd: 1.3 }, 95: { median: 13.0, sd: 1.5 }, 100: { median: 14.6, sd: 1.7 },
+      105: { median: 16.4, sd: 1.9 }, 110: { median: 18.4, sd: 2.2 }
+    };
+    const data = g === 'male' ? weightForHeightBoys : weightForHeightGirls;
+    const heights = Object.keys(data).map(Number);
+    const closestHeight = heights.reduce((prev, curr) => Math.abs(curr - h) < Math.abs(prev - h) ? curr : prev);
+    const ref = data[closestHeight];
+    if (!ref) return null;
+    return (w - ref.median) / ref.sd;
+  };
+  
+  const whzScore = calculateWHZ(weight, height, gender);
+
+  // Get status indicators
+  const getWAZStatus = (score) => {
+    if (score === null) return null;
+    if (score < -2) return { label: 'UNDERWEIGHT', color: 'bg-red-100 text-red-700' };
+    if (score > 2) return { label: 'OVERWEIGHT', color: 'bg-orange-100 text-orange-700' };
+    return { label: 'Normal', color: 'bg-green-100 text-green-700' };
+  };
+
+  const getHAZStatus = (score) => {
+    if (score === null) return null;
+    if (score < -2) return { label: 'STUNTING', color: 'bg-red-100 text-red-700' };
+    return { label: 'Normal', color: 'bg-green-100 text-green-700' };
+  };
+
+  const getWHZStatus = (score) => {
+    if (score === null) return null;
+    if (score < -2) return { label: 'WASTING', color: 'bg-red-100 text-red-700' };
+    return { label: 'Normal', color: 'bg-green-100 text-green-700' };
+  };
+
+  const wazStatus = getWAZStatus(wazScore);
+  const hazStatus = getHAZStatus(hazScore);
+  const whzStatus = getWHZStatus(whzScore);
+
+  return (
+    <Card className="group hover:shadow-lg transition-all duration-300 border-0 bg-gray-800/80 backdrop-blur-sm overflow-hidden">
+      <CardContent className="p-0">
+        <Link to={createPageUrl(`ChildProfile?id=${child.id}`)}>
+          <div className="p-5">
+            <div className="flex items-start gap-4">
+              <Avatar className="h-16 w-16 ring-2 ring-emerald-100 ring-offset-2">
+                <AvatarImage src={child.photo_url} alt={child.name} />
+                <AvatarFallback className="bg-gradient-to-br from-emerald-400 to-teal-500 text-white text-lg font-semibold">
+                  {getInitials(child.name)}
+                </AvatarFallback>
+              </Avatar>
+              
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h3 className="font-semibold text-lg text-gray-100 truncate">{child.name}</h3>
+                    {child.unique_id && (
+                      <p className="text-xs text-gray-400 font-mono">{child.unique_id}</p>
+                    )}
+                    <div className="flex items-center gap-1.5 text-gray-400 text-sm mt-0.5">
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>{calculateAge(child.date_of_birth)}</span>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-5 w-5 text-gray-500 group-hover:text-emerald-400 transition-colors flex-shrink-0" />
+                </div>
+                
+                <div className="mt-3">
+                  <HealthStatusBadge status={child.health_status || 'healthy'} t={t} />
+                </div>
+              </div>
+            </div>
+            
+            {(child.birth_weight || child.birth_height) && (
+              <div className="flex gap-4 mt-4 pt-4 border-t border-gray-700">
+                {child.birth_weight && (
+                  <div className="flex items-center gap-1.5 text-sm text-gray-300">
+                    <Scale className="h-4 w-4 text-emerald-400" />
+                    <span>{child.birth_weight} kg</span>
+                  </div>
+                )}
+                {child.birth_height && (
+                  <div className="flex items-center gap-1.5 text-sm text-gray-300">
+                    <Ruler className="h-4 w-4 text-emerald-400" />
+                    <span>{child.birth_height} cm</span>
+                  </div>
+                )}
+              </div>
+            )}
+            
+            {/* Z-Score Status Indicators */}
+            {(wazStatus || hazStatus || whzStatus) && (
+              <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-gray-700">
+                {wazStatus && (
+                  <Badge className={`${wazStatus.color} text-xs font-medium`}>
+                    WAZ: {wazStatus.label}
+                  </Badge>
+                )}
+                {hazStatus && (
+                  <Badge className={`${hazStatus.color} text-xs font-medium`}>
+                    HAZ: {hazStatus.label}
+                  </Badge>
+                )}
+                {whzStatus && (
+                  <Badge className={`${whzStatus.color} text-xs font-medium`}>
+                    WHZ: {whzStatus.label}
+                  </Badge>
+                )}
+              </div>
+            )}
+          </div>
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}

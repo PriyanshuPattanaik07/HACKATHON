@@ -1,0 +1,308 @@
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, ComposedChart, Legend } from 'recharts';
+
+// WHO Weight-for-age percentile data (0-60 months)
+const whoWeightBoysPercentiles = {
+  0: { p3: 2.5, p15: 2.9, p50: 3.3, p85: 3.9, p97: 4.3 },
+  3: { p3: 5.0, p15: 5.6, p50: 6.4, p85: 7.2, p97: 7.9 },
+  6: { p3: 6.4, p15: 7.1, p50: 7.9, p85: 8.9, p97: 9.7 },
+  9: { p3: 7.2, p15: 8.0, p50: 9.0, p85: 10.0, p97: 10.9 },
+  12: { p3: 7.8, p15: 8.6, p50: 9.6, p85: 10.8, p97: 11.8 },
+  18: { p3: 8.9, p15: 9.8, p50: 10.9, p85: 12.2, p97: 13.4 },
+  24: { p3: 9.8, p15: 10.8, p50: 12.2, p85: 13.6, p97: 15.0 },
+  36: { p3: 11.3, p15: 12.5, p50: 14.3, p85: 16.2, p97: 18.0 },
+  48: { p3: 12.7, p15: 14.1, p50: 16.3, p85: 18.8, p97: 21.2 },
+  60: { p3: 14.1, p15: 15.7, p50: 18.3, p85: 21.4, p97: 24.6 }
+};
+
+const whoWeightGirlsPercentiles = {
+  0: { p3: 2.4, p15: 2.8, p50: 3.2, p85: 3.7, p97: 4.0 },
+  3: { p3: 4.6, p15: 5.2, p50: 5.8, p85: 6.6, p97: 7.2 },
+  6: { p3: 5.8, p15: 6.5, p50: 7.3, p85: 8.2, p97: 9.0 },
+  9: { p3: 6.6, p15: 7.3, p50: 8.2, p85: 9.3, p97: 10.2 },
+  12: { p3: 7.1, p15: 7.9, p50: 8.9, p85: 10.1, p97: 11.0 },
+  18: { p3: 8.2, p15: 9.1, p50: 10.2, p85: 11.6, p97: 12.8 },
+  24: { p3: 9.2, p15: 10.2, p50: 11.5, p85: 13.0, p97: 14.5 },
+  36: { p3: 10.8, p15: 12.0, p50: 13.9, p85: 16.0, p97: 18.0 },
+  48: { p3: 12.3, p15: 13.8, p50: 16.1, p85: 18.8, p97: 21.5 },
+  60: { p3: 13.7, p15: 15.4, p50: 18.2, p85: 21.8, p97: 25.4 }
+};
+
+// WHO Height-for-age percentile data (0-60 months)
+const whoHeightBoysPercentiles = {
+  0: { p3: 46.3, p15: 48.0, p50: 49.9, p85: 51.8, p97: 53.4 },
+  3: { p3: 57.6, p15: 59.5, p50: 61.4, p85: 63.4, p97: 65.3 },
+  6: { p3: 63.6, p15: 65.6, p50: 67.6, p85: 69.7, p97: 71.6 },
+  9: { p3: 68.0, p15: 70.1, p50: 72.0, p85: 74.2, p97: 76.2 },
+  12: { p3: 71.3, p15: 73.4, p50: 75.7, p85: 78.0, p97: 80.2 },
+  18: { p3: 77.2, p15: 79.6, p50: 82.3, p85: 85.0, p97: 87.5 },
+  24: { p3: 82.1, p15: 84.8, p50: 87.8, p85: 90.8, p97: 93.6 },
+  36: { p3: 89.4, p15: 92.4, p50: 96.1, p85: 99.8, p97: 103.1 },
+  48: { p3: 95.4, p15: 98.9, p50: 103.3, p85: 107.7, p97: 111.5 },
+  60: { p3: 100.7, p15: 104.7, p50: 110.0, p85: 115.1, p97: 119.5 }
+};
+
+const whoHeightGirlsPercentiles = {
+  0: { p3: 45.6, p15: 47.2, p50: 49.1, p85: 51.0, p97: 52.7 },
+  3: { p3: 56.2, p15: 58.0, p50: 59.8, p85: 61.7, p97: 63.5 },
+  6: { p3: 61.8, p15: 63.7, p50: 65.7, p85: 67.8, p97: 69.8 },
+  9: { p3: 66.0, p15: 68.0, p50: 70.1, p85: 72.3, p97: 74.3 },
+  12: { p3: 69.2, p15: 71.3, p50: 74.0, p85: 76.4, p97: 78.5 },
+  18: { p3: 75.0, p15: 77.5, p50: 80.7, p85: 83.9, p97: 86.5 },
+  24: { p3: 80.0, p15: 82.9, p50: 86.4, p85: 89.9, p97: 92.9 },
+  36: { p3: 87.7, p15: 91.1, p50: 95.1, p85: 99.1, p97: 102.7 },
+  48: { p3: 94.0, p15: 97.9, p50: 102.7, p85: 107.5, p97: 111.7 },
+  60: { p3: 99.5, p15: 103.9, p50: 109.4, p85: 115.0, p97: 119.8 }
+};
+
+// Interpolate percentile values for any age
+const interpolatePercentile = (age, data) => {
+  const ages = Object.keys(data).map(Number).sort((a, b) => a - b);
+  
+  if (age <= ages[0]) return data[ages[0]];
+  if (age >= ages[ages.length - 1]) return data[ages[ages.length - 1]];
+  
+  let lower = ages[0];
+  let upper = ages[ages.length - 1];
+  
+  for (let i = 0; i < ages.length - 1; i++) {
+    if (age >= ages[i] && age <= ages[i + 1]) {
+      lower = ages[i];
+      upper = ages[i + 1];
+      break;
+    }
+  }
+  
+  const ratio = (age - lower) / (upper - lower);
+  const lowerData = data[lower];
+  const upperData = data[upper];
+  
+  return {
+    p3: lowerData.p3 + (upperData.p3 - lowerData.p3) * ratio,
+    p15: lowerData.p15 + (upperData.p15 - lowerData.p15) * ratio,
+    p50: lowerData.p50 + (upperData.p50 - lowerData.p50) * ratio,
+    p85: lowerData.p85 + (upperData.p85 - lowerData.p85) * ratio,
+    p97: lowerData.p97 + (upperData.p97 - lowerData.p97) * ratio
+  };
+};
+
+// Generate chart data with WHO percentile bands
+const generateWHOChartData = (records, gender, type) => {
+  const weightData = gender === 'male' ? whoWeightBoysPercentiles : whoWeightGirlsPercentiles;
+  const heightData = gender === 'male' ? whoHeightBoysPercentiles : whoHeightGirlsPercentiles;
+  const data = type === 'weight' ? weightData : heightData;
+  
+  // Generate baseline percentile curves (0-60 months)
+  const baselineAges = [0, 3, 6, 9, 12, 18, 24, 36, 48, 60];
+  const chartData = baselineAges.map(age => {
+    const percentiles = interpolatePercentile(age, data);
+    const record = records.find(r => Math.abs(r.age_months - age) < 1.5);
+    
+    return {
+      age,
+      p3: percentiles.p3,
+      p15: percentiles.p15,
+      p50: percentiles.p50,
+      p85: percentiles.p85,
+      p97: percentiles.p97,
+      actual: record ? (type === 'weight' ? record.weight : record.height) : null
+    };
+  });
+
+  // Add actual data points that don't match baseline ages
+  records.forEach(record => {
+    const age = record.age_months;
+    const existingPoint = chartData.find(d => Math.abs(d.age - age) < 1.5);
+    if (!existingPoint) {
+      const percentiles = interpolatePercentile(age, data);
+      chartData.push({
+        age,
+        p3: percentiles.p3,
+        p15: percentiles.p15,
+        p50: percentiles.p50,
+        p85: percentiles.p85,
+        p97: percentiles.p97,
+        actual: type === 'weight' ? record.weight : record.height
+      });
+    }
+  });
+
+  return chartData.sort((a, b) => a.age - b.age);
+};
+
+export default function WHOGrowthChart({ records, child, type = 'weight', t }) {
+  const gender = child?.gender || 'male';
+  const isBoy = gender === 'male';
+  
+  // WHO standard colors
+  const primaryColor = isBoy ? '#3B82F6' : '#EC4899'; // Blue for boys, Pink for girls
+  const p97Color = isBoy ? '#1E40AF' : '#BE185D';
+  const p85Color = isBoy ? '#3B82F6' : '#DB2777';
+  const p50Color = isBoy ? '#60A5FA' : '#F472B6';
+  const p15Color = isBoy ? '#93C5FD' : '#F9A8D4';
+  const p3Color = isBoy ? '#BFDBFE' : '#FBCFE8';
+  const bandColor = isBoy ? 'rgba(59, 130, 246, 0.1)' : 'rgba(236, 72, 153, 0.1)';
+  const actualColor = '#10B981'; // Green for actual measurements
+
+  const chartData = generateWHOChartData(records, gender, type);
+  
+  // Filter to only points with actual data for the actual line
+  const actualData = chartData.filter(d => d.actual !== null);
+
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      const actualValue = payload.find(p => p.dataKey === 'actual')?.value;
+      const p50Value = payload.find(p => p.dataKey === 'p50')?.value;
+      
+      return (
+        <div className="bg-gray-800 p-3 rounded-lg shadow-lg border border-gray-700">
+          <p className="font-medium text-gray-100 mb-2">{label} {t ? t('months') : 'months'}</p>
+          {actualValue && (
+            <p className="text-emerald-400 font-semibold">
+              Actual: {actualValue.toFixed(1)} {type === 'weight' ? 'kg' : 'cm'}
+            </p>
+          )}
+          <p className="text-gray-400 text-sm">
+            Median (50th): {p50Value?.toFixed(1)} {type === 'weight' ? 'kg' : 'cm'}
+          </p>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const title = type === 'weight' 
+    ? (t ? `${t('weight')} - WHO ${isBoy ? 'Boys' : 'Girls'} Chart` : `Weight - WHO ${isBoy ? 'Boys' : 'Girls'} Chart`)
+    : (t ? `${t('height')} - WHO ${isBoy ? 'Boys' : 'Girls'} Chart` : `Height - WHO ${isBoy ? 'Boys' : 'Girls'} Chart`);
+
+  return (
+    <Card className="border-0 shadow-lg bg-gray-800">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-lg font-semibold text-gray-100">
+            {title}
+          </CardTitle>
+          <Badge className={isBoy ? 'bg-blue-600' : 'bg-pink-600'}>
+            {isBoy ? '♂ Boys' : '♀ Girls'}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 5 }}>
+              <defs>
+                <linearGradient id={`normalBand-${type}-${gender}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={primaryColor} stopOpacity={0.15}/>
+                  <stop offset="100%" stopColor={primaryColor} stopOpacity={0.05}/>
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+              <XAxis 
+                dataKey="age" 
+                tick={{ fontSize: 11, fill: '#9CA3AF' }}
+                axisLine={{ stroke: '#4B5563' }}
+                label={{ value: 'Age (months)', position: 'insideBottom', offset: -5, fill: '#9CA3AF', fontSize: 11 }}
+              />
+              <YAxis 
+                tick={{ fontSize: 11, fill: '#9CA3AF' }}
+                axisLine={{ stroke: '#4B5563' }}
+                label={{ value: type === 'weight' ? 'kg' : 'cm', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
+              />
+              <Tooltip content={<CustomTooltip />} />
+              
+              {/* Area between 3rd and 97th percentile */}
+              <Area
+                type="monotone"
+                dataKey="p97"
+                fill={`url(#normalBand-${type}-${gender})`}
+                stroke="none"
+              />
+              
+              {/* Percentile lines */}
+              <Line 
+                type="monotone" 
+                dataKey="p3" 
+                stroke={p3Color}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                dot={false}
+                name="3rd percentile"
+              />
+              <Line 
+                type="monotone" 
+                dataKey="p15" 
+                stroke={p15Color}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                dot={false}
+                name="15th percentile"
+              />
+              <Line 
+                type="monotone" 
+                dataKey="p50" 
+                stroke={p50Color}
+                strokeWidth={2}
+                dot={false}
+                name="50th percentile (Median)"
+              />
+              <Line 
+                type="monotone" 
+                dataKey="p85" 
+                stroke={p85Color}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                dot={false}
+                name="85th percentile"
+              />
+              <Line 
+                type="monotone" 
+                dataKey="p97" 
+                stroke={p97Color}
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                dot={false}
+                name="97th percentile"
+              />
+              
+              {/* Actual measurements */}
+              <Line 
+                type="monotone" 
+                dataKey="actual" 
+                stroke={actualColor}
+                strokeWidth={3}
+                dot={{ fill: actualColor, strokeWidth: 2, r: 5, stroke: '#fff' }}
+                activeDot={{ r: 7, strokeWidth: 2, stroke: '#fff' }}
+                name="Child's measurement"
+                connectNulls
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+        
+        {/* Legend */}
+        <div className="mt-4 pt-4 border-t border-gray-700">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-1 rounded" style={{ backgroundColor: actualColor }} />
+              <span className="text-gray-300">Child's data</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-0.5 rounded" style={{ backgroundColor: p50Color }} />
+              <span className="text-gray-400">Median (50th)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-0.5 rounded opacity-50" style={{ backgroundColor: primaryColor, borderStyle: 'dashed' }} />
+              <span className="text-gray-400">3rd-97th percentile</span>
+            </div>
+          </div>
+          <p className="text-center text-xs text-gray-500 mt-2">
+            Based on WHO Child Growth Standards
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,438 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, Syringe, Check, Clock, AlertCircle, Calendar, Baby, History, CheckCircle2, List } from "lucide-react";
+import { getTranslation } from "../components/translations";
+import { format, isPast, isToday } from 'date-fns';
+import { vaccinationSchedule } from "../components/growthStandards";
+
+export default function Vaccinations() {
+  const queryClient = useQueryClient();
+  const [language, setLanguage] = useState('english');
+  const [selectedChild, setSelectedChild] = useState('');
+  const [activeTab, setActiveTab] = useState('all');
+  const t = (key) => getTranslation(language, key);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const childIdFromUrl = urlParams.get('child');
+
+  useEffect(() => {
+    if (childIdFromUrl) {
+      setSelectedChild(childIdFromUrl);
+    }
+  }, [childIdFromUrl]);
+
+  const { data: children = [] } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  useEffect(() => {
+    if (children.length > 0 && !selectedChild) {
+      setSelectedChild(children[0].id);
+    }
+  }, [children, selectedChild]);
+
+  const selectedChildData = children.find(c => c.id === selectedChild);
+
+  const { data: vaccinations = [], isLoading } = useQuery({
+    queryKey: ['vaccinations', selectedChild],
+    queryFn: async () => {
+      if (!selectedChild) return [];
+      return base44.entities.VaccinationRecord.filter({ child_id: selectedChild }, 'scheduled_date');
+    },
+    enabled: !!selectedChild
+  });
+
+  const updateVaccinationMutation = useMutation({
+    mutationFn: async ({ id, status }) => {
+      const now = new Date();
+      await base44.entities.VaccinationRecord.update(id, { 
+        status,
+        administered_date: status === 'completed' ? now.toISOString() : null
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vaccinations'] });
+    }
+  });
+
+  // Calculate child's age in months
+  const getChildAgeMonths = () => {
+    if (!selectedChildData?.date_of_birth) return 0;
+    const birthDate = new Date(selectedChildData.date_of_birth);
+    const today = new Date();
+    return (today.getFullYear() - birthDate.getFullYear()) * 12 + (today.getMonth() - birthDate.getMonth());
+  };
+
+  const childAgeMonths = getChildAgeMonths();
+
+  // Get all applicable vaccines for this child's age
+  const allApplicableVaccines = vaccinationSchedule.filter(v => v.ageMonths <= childAgeMonths + 12);
+
+  // Filter vaccinations by tab
+  const allVaccines = vaccinations;
+  const completedVaccines = vaccinations.filter(v => v.status === 'completed');
+  const pendingVaccines = vaccinations.filter(v => v.status === 'pending' || v.status === 'missed' || v.status === 'delayed');
+
+  const getStatusBadge = (vaccination) => {
+    const scheduledDate = new Date(vaccination.scheduled_date);
+    
+    if (vaccination.status === 'completed') {
+      return <Badge className="bg-emerald-900/50 text-emerald-300 border-emerald-700">✓ {language === 'hindi' ? 'पूरा' : 'Completed'}</Badge>;
+    }
+    if (vaccination.status === 'missed') {
+      return <Badge className="bg-red-900/50 text-red-300 border-red-700">{language === 'hindi' ? 'छूट गया' : 'Missed'}</Badge>;
+    }
+    if (isPast(scheduledDate) && vaccination.status === 'pending') {
+      return <Badge className="bg-orange-900/50 text-orange-300 border-orange-700">{language === 'hindi' ? 'देरी' : 'Overdue'}</Badge>;
+    }
+    if (isToday(scheduledDate)) {
+      return <Badge className="bg-blue-900/50 text-blue-300 border-blue-700">{language === 'hindi' ? 'आज' : 'Today'}</Badge>;
+    }
+    return <Badge className="bg-gray-700 text-gray-300">{language === 'hindi' ? 'आगामी' : 'Upcoming'}</Badge>;
+  };
+
+  const getAgeLabel = (ageMonths) => {
+    if (ageMonths === 0) return language === 'hindi' ? 'जन्म के समय' : 'At Birth';
+    if (ageMonths < 12) return `${ageMonths} ${language === 'hindi' ? 'महीने' : 'months'}`;
+    const years = Math.floor(ageMonths / 12);
+    const months = ageMonths % 12;
+    if (months === 0) return `${years} ${language === 'hindi' ? 'साल' : 'year'}${years > 1 ? 's' : ''}`;
+    return `${years} ${language === 'hindi' ? 'साल' : 'yr'} ${months} ${language === 'hindi' ? 'महीने' : 'mo'}`;
+  };
+
+  // Group vaccines by age
+  const groupVaccinesByAge = (vaccines) => {
+    return vaccines.reduce((groups, v) => {
+      const schedule = vaccinationSchedule.find(s => s.vaccine === v.vaccine_name && s.dose === v.dose_number);
+      const ageKey = schedule?.ageMonths ?? 'other';
+      if (!groups[ageKey]) {
+        groups[ageKey] = [];
+      }
+      groups[ageKey].push(v);
+      return groups;
+    }, {});
+  };
+
+  const renderVaccineCard = (vaccination, showDateTime = false) => (
+    <Card key={vaccination.id} className="border-0 shadow-md bg-gray-800">
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between">
+          <div className="flex items-start gap-3">
+            <div className={`p-2 rounded-lg ${
+              vaccination.status === 'completed' ? 'bg-emerald-900/50' :
+              isPast(new Date(vaccination.scheduled_date)) && vaccination.status === 'pending' ? 'bg-orange-900/50' :
+              'bg-blue-900/50'
+            }`}>
+              <Syringe className={`h-5 w-5 ${
+                vaccination.status === 'completed' ? 'text-emerald-400' :
+                isPast(new Date(vaccination.scheduled_date)) && vaccination.status === 'pending' ? 'text-orange-400' :
+                'text-blue-400'
+              }`} />
+            </div>
+            <div>
+              <h3 className="font-semibold text-gray-100">{vaccination.vaccine_name}</h3>
+              <p className="text-sm text-gray-400">
+                {language === 'hindi' ? 'खुराक' : 'Dose'} {vaccination.dose_number}
+              </p>
+              {showDateTime && vaccination.administered_date && (
+                <div className="mt-2 flex items-center gap-1 text-emerald-400">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span className="text-xs">
+                    {format(new Date(vaccination.administered_date), 'dd MMM yyyy, hh:mm a')}
+                  </span>
+                </div>
+              )}
+              {!showDateTime && (
+                <p className="text-xs text-gray-500 mt-1">
+                  {language === 'hindi' ? 'निर्धारित' : 'Scheduled'}: {format(new Date(vaccination.scheduled_date), 'dd MMM yyyy')}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            {getStatusBadge(vaccination)}
+            {vaccination.status === 'pending' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-emerald-400 border-emerald-700 hover:bg-emerald-900/30"
+                onClick={() => updateVaccinationMutation.mutate({ 
+                  id: vaccination.id, 
+                  status: 'completed' 
+                })}
+              >
+                <Check className="h-3 w-3 mr-1" />
+                {language === 'hindi' ? 'पूरा करें' : 'Mark Done'}
+              </Button>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+
+  const renderVaccineList = (vaccines, showDateTime = false) => {
+    if (vaccines.length === 0) {
+      return (
+        <Card className="border-0 shadow-md bg-gray-800">
+          <CardContent className="p-8 text-center">
+            <Syringe className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+            <p className="text-gray-400">
+              {language === 'hindi' ? 'कोई टीकाकरण नहीं' : 'No vaccinations found'}
+            </p>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    const grouped = groupVaccinesByAge(vaccines);
+    const sortedAges = Object.keys(grouped).sort((a, b) => Number(a) - Number(b));
+
+    return (
+      <div className="space-y-6">
+        {sortedAges.map(ageKey => (
+          <div key={ageKey}>
+            <div className="flex items-center gap-2 mb-3">
+              <Calendar className="h-4 w-4 text-blue-400" />
+              <span className="text-sm font-medium text-blue-300">
+                {ageKey === 'other' ? (language === 'hindi' ? 'अन्य' : 'Other') : getAgeLabel(Number(ageKey))}
+              </span>
+              <Badge variant="outline" className="text-xs border-gray-600 text-gray-400">
+                {grouped[ageKey].length} {language === 'hindi' ? 'टीके' : 'vaccines'}
+              </Badge>
+            </div>
+            <div className="space-y-2">
+              {grouped[ageKey].map(v => renderVaccineCard(v, showDateTime))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  // Stats counts
+  const totalCount = allVaccines.length;
+  const completedCount = completedVaccines.length;
+  const pendingCount = pendingVaccines.length;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 pb-6">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Link to={createPageUrl('Home')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">{t('vaccinations')}</h1>
+              <p className="text-blue-100 text-sm">
+                {language === 'hindi' ? 'टीकाकरण अनुसूची' : 'Vaccination Schedule'}
+              </p>
+            </div>
+          </div>
+
+          {/* Child Selector */}
+          {children.length > 0 && (
+            <Select value={selectedChild} onValueChange={setSelectedChild}>
+              <SelectTrigger className="bg-white/90 border-0 h-11 text-gray-900">
+                <SelectValue placeholder={language === 'hindi' ? 'बच्चा चुनें' : 'Select Child'} />
+              </SelectTrigger>
+              <SelectContent>
+                {children.map(child => (
+                  <SelectItem key={child.id} value={child.id}>
+                    {child.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-4 space-y-4">
+        {/* Stats Cards */}
+        {selectedChild && (
+          <div className="grid grid-cols-3 gap-3">
+            <Card className="border-0 bg-gray-800">
+              <CardContent className="p-3 text-center">
+                <List className="h-5 w-5 text-blue-400 mx-auto mb-1" />
+                <p className="text-xl font-bold text-gray-100">{totalCount}</p>
+                <p className="text-xs text-gray-400">{language === 'hindi' ? 'कुल' : 'Total'}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-0 bg-gray-800">
+              <CardContent className="p-3 text-center">
+                <CheckCircle2 className="h-5 w-5 text-emerald-400 mx-auto mb-1" />
+                <p className="text-xl font-bold text-emerald-400">{completedCount}</p>
+                <p className="text-xs text-gray-400">{language === 'hindi' ? 'पूरे' : 'Done'}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-0 bg-gray-800">
+              <CardContent className="p-3 text-center">
+                <Clock className="h-5 w-5 text-orange-400 mx-auto mb-1" />
+                <p className="text-xl font-bold text-orange-400">{pendingCount}</p>
+                <p className="text-xs text-gray-400">{language === 'hindi' ? 'बाकी' : 'Pending'}</p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Tabs */}
+        {selectedChild ? (
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList className="w-full grid grid-cols-4 bg-gray-800 p-1">
+              <TabsTrigger value="all" className="text-xs data-[state=active]:bg-blue-600 data-[state=active]:text-white">
+                {language === 'hindi' ? 'सभी' : 'All'}
+              </TabsTrigger>
+              <TabsTrigger value="completed" className="text-xs data-[state=active]:bg-emerald-600 data-[state=active]:text-white">
+                {language === 'hindi' ? 'पूरे' : 'Completed'}
+              </TabsTrigger>
+              <TabsTrigger value="pending" className="text-xs data-[state=active]:bg-orange-600 data-[state=active]:text-white">
+                {language === 'hindi' ? 'बाकी' : 'Pending'}
+              </TabsTrigger>
+              <TabsTrigger value="history" className="text-xs data-[state=active]:bg-purple-600 data-[state=active]:text-white">
+                {language === 'hindi' ? 'इतिहास' : 'History'}
+              </TabsTrigger>
+            </TabsList>
+
+            <div className="mt-4">
+              {isLoading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map(i => (
+                    <div key={i} className="h-24 bg-gray-800 rounded-xl animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <TabsContent value="all" className="mt-0">
+                    {renderVaccineList(allVaccines)}
+                  </TabsContent>
+
+                  <TabsContent value="completed" className="mt-0">
+                    {renderVaccineList(completedVaccines)}
+                  </TabsContent>
+
+                  <TabsContent value="pending" className="mt-0">
+                    {renderVaccineList(pendingVaccines)}
+                  </TabsContent>
+
+                  <TabsContent value="history" className="mt-0">
+                    <Card className="border-0 shadow-lg bg-gray-800 mb-4">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-lg text-gray-100 flex items-center gap-2">
+                          <History className="h-5 w-5 text-purple-400" />
+                          {language === 'hindi' ? 'टीकाकरण इतिहास' : 'Vaccination History'}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-gray-400">
+                          {language === 'hindi' 
+                            ? 'पूर्ण टीकाकरण की तारीख और समय के साथ रिकॉर्ड' 
+                            : 'Complete record with date and time of administration'}
+                        </p>
+                      </CardContent>
+                    </Card>
+                    
+                    {completedVaccines.length === 0 ? (
+                      <Card className="border-0 shadow-md bg-gray-800">
+                        <CardContent className="p-8 text-center">
+                          <History className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+                          <p className="text-gray-400">
+                            {language === 'hindi' ? 'कोई इतिहास नहीं' : 'No vaccination history yet'}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      <div className="space-y-3">
+                        {completedVaccines
+                          .sort((a, b) => new Date(b.administered_date || b.updated_date) - new Date(a.administered_date || a.updated_date))
+                          .map(v => (
+                            <Card key={v.id} className="border-0 shadow-md bg-gray-800 border-l-4 border-l-emerald-500">
+                              <CardContent className="p-4">
+                                <div className="flex items-start gap-3">
+                                  <div className="p-2 rounded-lg bg-emerald-900/50">
+                                    <Syringe className="h-5 w-5 text-emerald-400" />
+                                  </div>
+                                  <div className="flex-1">
+                                    <div className="flex items-start justify-between">
+                                      <div>
+                                        <h3 className="font-semibold text-gray-100">{v.vaccine_name}</h3>
+                                        <p className="text-sm text-gray-400">
+                                          {language === 'hindi' ? 'खुराक' : 'Dose'} {v.dose_number}
+                                        </p>
+                                      </div>
+                                      <Badge className="bg-emerald-900/50 text-emerald-300 border-emerald-700">
+                                        ✓ {language === 'hindi' ? 'पूरा' : 'Completed'}
+                                      </Badge>
+                                    </div>
+                                    <div className="mt-3 p-2 bg-gray-700/50 rounded-lg">
+                                      <div className="flex items-center gap-2 text-emerald-400">
+                                        <Calendar className="h-4 w-4" />
+                                        <span className="text-sm font-medium">
+                                          {v.administered_date 
+                                            ? format(new Date(v.administered_date), 'dd MMMM yyyy')
+                                            : format(new Date(v.updated_date), 'dd MMMM yyyy')}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-2 text-gray-400 mt-1">
+                                        <Clock className="h-4 w-4" />
+                                        <span className="text-sm">
+                                          {v.administered_date 
+                                            ? format(new Date(v.administered_date), 'hh:mm a')
+                                            : format(new Date(v.updated_date), 'hh:mm a')}
+                                        </span>
+                                      </div>
+                                      {v.administered_by && (
+                                        <p className="text-xs text-gray-500 mt-2">
+                                          {language === 'hindi' ? 'द्वारा' : 'By'}: {v.administered_by}
+                                        </p>
+                                      )}
+                                      {v.location && (
+                                        <p className="text-xs text-gray-500">
+                                          {language === 'hindi' ? 'स्थान' : 'Location'}: {v.location}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                      </div>
+                    )}
+                  </TabsContent>
+                </>
+              )}
+            </div>
+          </Tabs>
+        ) : (
+          <Card className="border-0 shadow-md bg-gray-800">
+            <CardContent className="p-8 text-center">
+              <Baby className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+              <p className="text-gray-400 mb-4">
+                {language === 'hindi' ? 'कृपया बच्चा चुनें' : 'Please select a child'}
+              </p>
+              <Link to={createPageUrl('AddChild')}>
+                <Button className="bg-blue-600 hover:bg-blue-700">
+                  {t('addChild')}
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

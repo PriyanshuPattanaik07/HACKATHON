@@ -1,0 +1,75 @@
+{
+  "name": "GrowthRecord",
+  "type": "object",
+  "properties": {
+    "child_id": {
+      "type": "string",
+      "description": "Reference to child"
+    },
+    "record_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of measurement"
+    },
+    "age_months": {
+      "type": "number",
+      "description": "Age in months at measurement"
+    },
+    "weight": {
+      "type": "number",
+      "description": "Weight in kg"
+    },
+    "height": {
+      "type": "number",
+      "description": "Height in cm"
+    },
+    "head_circumference": {
+      "type": "number",
+      "description": "Head circumference in cm"
+    },
+    "muac": {
+      "type": "number",
+      "description": "Mid-Upper Arm Circumference in cm"
+    },
+    "weight_for_age_zscore": {
+      "type": "number",
+      "description": "WHO Z-score for weight-for-age"
+    },
+    "height_for_age_zscore": {
+      "type": "number",
+      "description": "WHO Z-score for height-for-age"
+    },
+    "weight_for_height_zscore": {
+      "type": "number",
+      "description": "WHO Z-score for weight-for-height"
+    },
+    "bmi": {
+      "type": "number",
+      "description": "Body Mass Index"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "mild_underweight",
+        "moderate_underweight",
+        "severe_underweight",
+        "overweight",
+        "obese",
+        "stunted",
+        "wasted"
+      ],
+      "description": "Health status based on measurements"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Additional notes"
+    }
+  },
+  "required": [
+    "child_id",
+    "record_date",
+    "weight",
+    "height"
+  ]
+}

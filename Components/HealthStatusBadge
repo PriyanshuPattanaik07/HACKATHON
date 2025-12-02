@@ -1,0 +1,33 @@
+import React from 'react';
+import { Badge } from "@/components/ui/badge";
+import { Heart, AlertTriangle, AlertCircle, CheckCircle } from "lucide-react";
+
+const statusConfig = {
+  healthy: { color: 'bg-emerald-100 text-emerald-800 border-emerald-200', icon: CheckCircle, label: 'healthy' },
+  normal: { color: 'bg-emerald-100 text-emerald-800 border-emerald-200', icon: CheckCircle, label: 'healthy' },
+  underweight: { color: 'bg-amber-100 text-amber-800 border-amber-200', icon: AlertTriangle, label: 'underweight' },
+  mild_underweight: { color: 'bg-yellow-100 text-yellow-800 border-yellow-200', icon: AlertTriangle, label: 'underweight' },
+  moderate_underweight: { color: 'bg-orange-100 text-orange-800 border-orange-200', icon: AlertTriangle, label: 'underweight' },
+  severely_underweight: { color: 'bg-red-100 text-red-800 border-red-200', icon: AlertCircle, label: 'severelyUnderweight' },
+  severe_underweight: { color: 'bg-red-100 text-red-800 border-red-200', icon: AlertCircle, label: 'severelyUnderweight' },
+  overweight: { color: 'bg-purple-100 text-purple-800 border-purple-200', icon: AlertTriangle, label: 'overweight' },
+  obese: { color: 'bg-red-100 text-red-800 border-red-200', icon: AlertCircle, label: 'overweight' },
+  stunted: { color: 'bg-orange-100 text-orange-800 border-orange-200', icon: AlertTriangle, label: 'stunted' },
+  wasted: { color: 'bg-red-100 text-red-800 border-red-200', icon: AlertCircle, label: 'wasted' },
+  needs_attention: { color: 'bg-amber-100 text-amber-800 border-amber-200', icon: AlertTriangle, label: 'needsAttention' }
+};
+
+export default function HealthStatusBadge({ status, t, size = 'default' }) {
+  const config = statusConfig[status] || statusConfig.healthy;
+  const Icon = config.icon;
+  
+  return (
+    <Badge 
+      variant="outline" 
+      className={`${config.color} ${size === 'large' ? 'px-4 py-2 text-base' : 'px-3 py-1'} font-medium border flex items-center gap-1.5`}
+    >
+      <Icon className={size === 'large' ? 'h-5 w-5' : 'h-4 w-4'} />
+      {t(config.label)}
+    </Badge>
+  );
+}

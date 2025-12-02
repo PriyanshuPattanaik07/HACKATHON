@@ -1,0 +1,57 @@
+{
+  "name": "VaccinationRecord",
+  "type": "object",
+  "properties": {
+    "child_id": {
+      "type": "string",
+      "description": "Reference to child"
+    },
+    "vaccine_name": {
+      "type": "string",
+      "description": "Name of vaccine"
+    },
+    "dose_number": {
+      "type": "number",
+      "description": "Dose number (1, 2, 3, etc.)"
+    },
+    "scheduled_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Scheduled date for vaccination"
+    },
+    "administered_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Actual date of administration"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "completed",
+        "missed",
+        "delayed"
+      ],
+      "default": "pending",
+      "description": "Vaccination status"
+    },
+    "administered_by": {
+      "type": "string",
+      "description": "Healthcare provider name"
+    },
+    "location": {
+      "type": "string",
+      "description": "Where vaccination was given"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Any reactions or notes"
+    }
+  },
+  "required": [
+    "child_id",
+    "vaccine_name",
+    "dose_number",
+    "scheduled_date"
+  ]
+}

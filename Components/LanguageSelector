@@ -1,0 +1,42 @@
+import React from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Globe } from "lucide-react";
+
+const languages = [
+  { code: 'english', name: 'English', englishName: 'English' },
+  { code: 'hindi', name: 'हिंदी', englishName: 'Hindi' },
+  { code: 'tamil', name: 'தமிழ்', englishName: 'Tamil' },
+  { code: 'telugu', name: 'తెలుగు', englishName: 'Telugu' },
+  { code: 'bengali', name: 'বাংলা', englishName: 'Bengali' },
+  { code: 'marathi', name: 'मराठी', englishName: 'Marathi' },
+  { code: 'gujarati', name: 'ગુજરાતી', englishName: 'Gujarati' },
+  { code: 'kannada', name: 'ಕನ್ನಡ', englishName: 'Kannada' },
+  { code: 'malayalam', name: 'മലയാളം', englishName: 'Malayalam' },
+  { code: 'punjabi', name: 'ਪੰਜਾਬੀ', englishName: 'Punjabi' },
+  { code: 'odia', name: 'ଓଡ଼ିଆ', englishName: 'Odia' }
+];
+
+export default function LanguageSelector({ value, onChange, compact = false }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className={compact ? "w-auto gap-2" : "w-full"}>
+        <Globe className="h-4 w-4 text-emerald-600" />
+        <SelectValue placeholder="Select Language" />
+      </SelectTrigger>
+      <SelectContent>
+        {languages.map((lang) => (
+          <SelectItem key={lang.code} value={lang.code}>
+            <span className="flex items-center gap-2">
+              <span>{lang.name}</span>
+              {lang.code !== 'english' && (
+                <span className="text-xs text-gray-400">({lang.englishName})</span>
+              )}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export { languages };

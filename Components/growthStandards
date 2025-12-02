@@ -1,0 +1,557 @@
+// who-growth-standards.ts
+// Production-ready, strict TypeScript (fixed issues reported)
+
+export type Gender = 'male' | 'female';
+
+export interface GrowthRefEntry {
+  median: number;
+  sd: number;
+}
+
+/**
+ * Flexible numeric dictionary for growth references.
+ * Keys are numeric ages/heights (months or cm).
+ */
+export interface GrowthRef {
+  [key: number]: GrowthRefEntry;
+}
+
+export interface VaccineRecord {
+  vaccine: string;
+  dose: number;
+  ageMonths: number;
+  description: string;
+  category: string;
+  whoRecommended: boolean;
+}
+
+export interface CompletedVaccine {
+  vaccine_name: string;
+  dose_number: number;
+}
+
+export interface ChildRecord {
+  weight: number; // kg
+  height?: number; // cm
+  age_months: number;
+  record_date: string | number | Date;
+}
+
+/* ---------- Reference tables (typed) ---------- */
+
+export const weightForAgeBoys: GrowthRef = {
+  0: { median: 3.3, sd: 0.4 },
+  1: { median: 4.5, sd: 0.5 },
+  2: { median: 5.6, sd: 0.6 },
+  3: { median: 6.4, sd: 0.7 },
+  6: { median: 7.9, sd: 0.9 },
+  9: { median: 9.0, sd: 1.0 },
+  12: { median: 9.6, sd: 1.1 },
+  18: { median: 10.9, sd: 1.2 },
+  24: { median: 12.2, sd: 1.4 },
+  36: { median: 14.3, sd: 1.6 },
+  48: { median: 16.3, sd: 1.9 },
+  60: { median: 18.3, sd: 2.2 }
+};
+
+export const weightForAgeGirls: GrowthRef = {
+  0: { median: 3.2, sd: 0.4 },
+  1: { median: 4.2, sd: 0.5 },
+  2: { median: 5.1, sd: 0.6 },
+  3: { median: 5.8, sd: 0.7 },
+  6: { median: 7.3, sd: 0.8 },
+  9: { median: 8.2, sd: 0.9 },
+  12: { median: 8.9, sd: 1.0 },
+  18: { median: 10.2, sd: 1.2 },
+  24: { median: 11.5, sd: 1.3 },
+  36: { median: 13.9, sd: 1.6 },
+  48: { median: 16.1, sd: 2.0 },
+  60: { median: 18.2, sd: 2.4 }
+};
+
+export const heightForAgeBoys: GrowthRef = {
+  0: { median: 49.9, sd: 1.9 },
+  1: { median: 54.7, sd: 2.0 },
+  2: { median: 58.4, sd: 2.1 },
+  3: { median: 61.4, sd: 2.2 },
+  6: { median: 67.6, sd: 2.4 },
+  9: { median: 72.0, sd: 2.5 },
+  12: { median: 75.7, sd: 2.6 },
+  18: { median: 82.3, sd: 2.9 },
+  24: { median: 87.8, sd: 3.2 },
+  36: { median: 96.1, sd: 3.6 },
+  48: { median: 103.3, sd: 4.1 },
+  60: { median: 110.0, sd: 4.5 }
+};
+
+export const heightForAgeGirls: GrowthRef = {
+  0: { median: 49.1, sd: 1.9 },
+  1: { median: 53.7, sd: 2.0 },
+  2: { median: 57.1, sd: 2.1 },
+  3: { median: 59.8, sd: 2.2 },
+  6: { median: 65.7, sd: 2.4 },
+  9: { median: 70.1, sd: 2.5 },
+  12: { median: 74.0, sd: 2.7 },
+  18: { median: 80.7, sd: 3.0 },
+  24: { median: 86.4, sd: 3.3 },
+  36: { median: 95.1, sd: 3.8 },
+  48: { median: 102.7, sd: 4.3 },
+  60: { median: 109.4, sd: 4.8 }
+};
+
+export const weightForHeightBoys: GrowthRef = {
+  45: { median: 2.4, sd: 0.3 },
+  50: { median: 3.4, sd: 0.4 },
+  55: { median: 4.6, sd: 0.5 },
+  60: { median: 5.9, sd: 0.6 },
+  65: { median: 7.4, sd: 0.8 },
+  70: { median: 8.6, sd: 0.9 },
+  75: { median: 9.6, sd: 1.0 },
+  80: { median: 10.4, sd: 1.1 },
+  85: { median: 11.2, sd: 1.2 },
+  90: { median: 12.2, sd: 1.3 },
+  95: { median: 13.3, sd: 1.4 },
+  100: { median: 14.8, sd: 1.6 },
+  105: { median: 16.5, sd: 1.8 },
+  110: { median: 18.3, sd: 2.1 }
+};
+
+export const weightForHeightGirls: GrowthRef = {
+  45: { median: 2.3, sd: 0.3 },
+  50: { median: 3.2, sd: 0.4 },
+  55: { median: 4.4, sd: 0.5 },
+  60: { median: 5.7, sd: 0.6 },
+  65: { median: 7.1, sd: 0.7 },
+  70: { median: 8.2, sd: 0.9 },
+  75: { median: 9.1, sd: 1.0 },
+  80: { median: 10.0, sd: 1.1 },
+  85: { median: 10.8, sd: 1.2 },
+  90: { median: 11.8, sd: 1.3 },
+  95: { median: 13.0, sd: 1.5 },
+  100: { median: 14.6, sd: 1.7 },
+  105: { median: 16.4, sd: 1.9 },
+  110: { median: 18.4, sd: 2.2 }
+};
+
+/* ---------- Utility helpers ---------- */
+
+/**
+ * Return only numeric keys from a GrowthRef-like object.
+ * (Object.keys returns string[] so we parse numbers and filter NaNs)
+ */
+const getNumericKeys = (referenceData: GrowthRef): number[] => {
+  const keys = Object.keys(referenceData);
+  const nums: number[] = [];
+  for (const k of keys) {
+    const n = Number(k);
+    if (!Number.isNaN(n)) nums.push(n);
+  }
+  return nums;
+};
+
+/** Return closest numeric key to provided value. If table empty, return value floored to integer. */
+export const getClosestKey = (value: number, referenceData: GrowthRef): number => {
+  const nums = getNumericKeys(referenceData);
+  if (nums.length === 0) return Math.round(value);
+  // ensure deterministic starting value
+  let best = nums[0];
+  let bestDiff = Math.abs(best - value);
+  for (let i = 1; i < nums.length; i++) {
+    const cur = nums[i];
+    const curDiff = Math.abs(cur - value);
+    if (curDiff < bestDiff) {
+      best = cur;
+      bestDiff = curDiff;
+    }
+  }
+  return best;
+};
+
+/* ---------- Z-score and BMI ---------- */
+
+export const calculateZScore = (value: number, median: number, sd: number): number => {
+  if (!isFinite(value) || !isFinite(median) || !isFinite(sd) || sd === 0) return NaN;
+  return (value - median) / sd;
+};
+
+export const calculateBMI = (weightKg: number, heightCm: number): number => {
+  if (!isFinite(weightKg) || !isFinite(heightCm) || heightCm <= 0) return NaN;
+  const heightM = heightCm / 100;
+  return weightKg / (heightM * heightM);
+};
+
+/* ---------- Strict Z-score getters ---------- */
+
+export const getWeightForAgeZScore = (
+  weightKg: number,
+  ageMonths: number,
+  gender: Gender
+): number | null => {
+  if (!isFinite(weightKg) || !isFinite(ageMonths)) return null;
+  const data = gender === 'male' ? weightForAgeBoys : weightForAgeGirls;
+  const key = getClosestKey(ageMonths, data);
+  const ref = data[key];
+  if (!ref) return null;
+  return calculateZScore(weightKg, ref.median, ref.sd);
+};
+
+export const getHeightForAgeZScore = (
+  heightCm: number,
+  ageMonths: number,
+  gender: Gender
+): number | null => {
+  if (!isFinite(heightCm) || !isFinite(ageMonths)) return null;
+  const data = gender === 'male' ? heightForAgeBoys : heightForAgeGirls;
+  const key = getClosestKey(ageMonths, data);
+  const ref = data[key];
+  if (!ref) return null;
+  return calculateZScore(heightCm, ref.median, ref.sd);
+};
+
+export const getWeightForHeightZScore = (
+  weightKg: number,
+  heightCm: number,
+  gender: Gender
+): number | null => {
+  if (!isFinite(weightKg) || !isFinite(heightCm)) return null;
+  const data = gender === 'male' ? weightForHeightBoys : weightForHeightGirls;
+  const key = getClosestKey(heightCm, data);
+  const ref = data[key];
+  if (!ref) return null;
+  return calculateZScore(weightKg, ref.median, ref.sd);
+};
+
+/* ---------- Expected values ---------- */
+
+export const getExpectedWeight = (ageMonths: number, gender: Gender): number | null => {
+  const data = gender === 'male' ? weightForAgeBoys : weightForAgeGirls;
+  const key = getClosestKey(ageMonths, data);
+  const ref = data[key];
+  return ref ? ref.median : null;
+};
+
+export const getExpectedHeight = (ageMonths: number, gender: Gender): number | null => {
+  const data = gender === 'male' ? heightForAgeBoys : heightForAgeGirls;
+  const key = getClosestKey(ageMonths, data);
+  const ref = data[key];
+  return ref ? ref.median : null;
+};
+
+/* ---------- Vaccination schedule ---------- */
+
+export const vaccinationSchedule: VaccineRecord[] = [
+  { vaccine: 'BCG', dose: 1, ageMonths: 0, description: 'Bacillus Calmette-Guerin - Tuberculosis prevention', category: 'birth', whoRecommended: true },
+  { vaccine: 'OPV', dose: 0, ageMonths: 0, description: 'Oral Polio Vaccine - Birth dose for polio prevention', category: 'birth', whoRecommended: true },
+  { vaccine: 'Hepatitis B', dose: 1, ageMonths: 0, description: 'Hepatitis B - Birth dose within 24 hours', category: 'birth', whoRecommended: true },
+
+  { vaccine: 'OPV', dose: 1, ageMonths: 1.5, description: 'Oral Polio Vaccine - First primary dose', category: 'primary', whoRecommended: true },
+  { vaccine: 'Pentavalent', dose: 1, ageMonths: 1.5, description: 'DPT + Hep B + Hib - First', category: 'primary', whoRecommended: true },
+  
+  { vaccine: 'OPV', dose: 2, ageMonths: 2.5, description: 'Oral Polio Vaccine - Second primary dose', category: 'primary', whoRecommended: true },
+  { vaccine: 'Pentavalent', dose: 2, ageMonths: 2.5, description: 'DPT + Hep B + Hib - Second', category: 'primary', whoRecommended: true },
+
+  { vaccine: 'OPV', dose: 3, ageMonths: 3.5, description: 'Oral Polio Vaccine - Third primary dose', category: 'primary', whoRecommended: true },
+  { vaccine: 'Pentavalent', dose: 3, ageMonths: 3.5, description: 'DPT + Hep B + Hib - Third', category: 'primary', whoRecommended: true },
+  { vaccine: 'Measles/Rubella', dose: 1, ageMonths: 9, description: 'Measles and Rubella - First dose', category: 'booster', whoRecommended: true },
+  
+  { vaccine: 'Vitamin A', dose: 1, ageMonths: 9, description: 'Vitamin A supplementation - First dose', category: 'supplement', whoRecommended: true },
+  
+  { vaccine: 'JE', dose: 1, ageMonths: 9, description: 'Japanese Encephalitis - First dose (if endemic)', category: 'supplement', whoRecommended: false },
+
+  { vaccine: 'DPT/Hep B/Hib', dose: 4, ageMonths: 15, description: 'Booster Dose', category: 'booster', whoRecommended: true },
+  { vaccine: 'MMR', dose: 1, ageMonths: 12, description: 'Measles, Mumps, Rubella - First dose', category: 'booster', whoRecommended: true },
+  
+  { vaccine: 'Vitamin A', dose: 2, ageMonths: 18, description: 'Vitamin A supplementation - Second dose', category: 'supplement', whoRecommended: true },
+  { vaccine: 'DPT/OPV', dose: 4, ageMonths: 18, description: 'Diphtheria, Pertussis, Tetanus & Polio booster', category: 'booster', whoRecommended: true },
+
+  { vaccine: 'DPT/OPV', dose: 5, ageMonths: 60, description: 'Diphtheria, Pertussis, Tetanus & Polio booster (5 years)', category: 'booster', whoRecommended: true },
+];
+
+/* ---------- Vaccine helpers ---------- */
+
+export const getVaccinesByAge = (ageMonths: number): VaccineRecord[] => {
+  return vaccinationSchedule.filter(v => v.ageMonths <= ageMonths);
+};
+
+export const getUpcomingVaccines = (
+  ageMonths: number,
+  completedVaccines: CompletedVaccine[] = []
+): VaccineRecord[] => {
+  return vaccinationSchedule.filter(v => {
+    const isNotCompleted = !completedVaccines.some(
+      (cv) => cv.vaccine_name === v.vaccine && cv.dose_number === v.dose
+    );
+    // Filter for upcoming vaccines within the next year
+    return v.ageMonths > ageMonths && v.ageMonths <= ageMonths + 12 && isNotCompleted;
+  });
+};
+
+/* ---------- Minimum weight gain ---------- */
+
+/**
+ * Use string index to allow both numeric keys (as strings) and "default" string key.
+ * This avoids TypeScript errors when using a 'default' property.
+ * Values are minimum daily weight gain in grams/day (g/day).
+ */
+export const minimumWeightGain: { [key: string]: number } = {
+  0: 25, 1: 25, 2: 25, 3: 25,
+  4: 20, 5: 20, 6: 20,
+  7: 12, 8: 12, 9: 12, 10: 12, 11: 12, 12: 12,
+  13: 8, 14: 8, 15: 8, 16: 8, 17: 8, 18: 8,
+  19: 8, 20: 8, 21: 8, 22: 8, 23: 8, 24: 8,
+  default: 6 // 24+ months (2-5 years)
+};
+
+export const getMinimumWeightGain = (ageMonths: number): number => {
+  const key = String(Math.floor(ageMonths));
+  // Use bracket notation to safely access the key, falling back to 'default'
+  return minimumWeightGain[key] ?? minimumWeightGain.default;
+};
+
+/* ---------- Growth faltering detection ---------- */
+
+export interface FalteringResult {
+  hasFaltering: boolean;
+  severity: 'none' | 'mild' | 'moderate' | 'severe';
+  indicators: Array<{ type: string; message: string; value?: number; expected?: number }>;
+  recommendations: string[];
+}
+
+export const detectGrowthFaltering = (
+  currentRecord: ChildRecord,
+  previousRecord: ChildRecord,
+  gender: Gender
+): FalteringResult | null => {
+  if (!currentRecord || !previousRecord) return null;
+
+  const results: FalteringResult = {
+    hasFaltering: false,
+    severity: 'none',
+    indicators: [],
+    recommendations: []
+  };
+
+  const currentWAZ = getWeightForAgeZScore(currentRecord.weight, currentRecord.age_months, gender);
+  const previousWAZ = getWeightForAgeZScore(previousRecord.weight, previousRecord.age_months, gender);
+  
+  // Only calculate height/weight for height Z-scores if height data is available
+  const currentHAZ = (currentRecord.height !== undefined) ? getHeightForAgeZScore(currentRecord.height, currentRecord.age_months, gender) : null;
+  const currentWHZ = (currentRecord.height !== undefined) ? getWeightForHeightZScore(currentRecord.weight, currentRecord.height, gender) : null;
+
+  // 1. Z-score trend analysis
+  if (currentWAZ !== null && previousWAZ !== null) {
+    const zScoreDrop = previousWAZ - currentWAZ;
+    if (zScoreDrop >= 1) {
+      results.hasFaltering = true;
+      results.severity = 'severe';
+      // FIX: Corrected template literal syntax
+      results.indicators.push({ type: 'zscore_drop', message: `Weight-for-age Z-score dropped by ${zScoreDrop.toFixed(2)}`, value: zScoreDrop });
+    } else if (zScoreDrop >= 0.5) {
+      results.hasFaltering = true;
+      if (results.severity === 'none') results.severity = 'mild';
+      // FIX: Corrected template literal syntax
+      results.indicators.push({ type: 'zscore_decline', message: `WAZ declined by ${zScoreDrop.toFixed(2)}`, value: zScoreDrop });
+    }
+  }
+
+  // 2. Weight gain rate analysis
+  const prevDate = new Date(previousRecord.record_date);
+  const currDate = new Date(currentRecord.record_date);
+  const daysBetween = (currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24);
+
+  if (daysBetween > 0) {
+    const weightGainGrams = (currentRecord.weight - previousRecord.weight) * 1000;
+    const actualGainPerDay = weightGainGrams / daysBetween;
+    const expectedGainPerDay = getMinimumWeightGain(currentRecord.age_months);
+
+    if (weightGainGrams < 0) {
+      results.hasFaltering = true;
+      results.severity = 'severe';
+      // FIX: Corrected template literal syntax
+      results.indicators.push({ type: 'weight_loss', message: `Weight loss of ${Math.abs(weightGainGrams).toFixed(0)} g`, value: weightGainGrams });
+    } else if (actualGainPerDay < expectedGainPerDay * 0.5) {
+      results.hasFaltering = true;
+      if (results.severity !== 'severe') results.severity = 'moderate';
+      // FIX: Corrected template literal syntax
+      results.indicators.push({
+        type: 'inadequate_gain',
+        message: `Weight gain ${actualGainPerDay.toFixed(1)} g/day below expected ${expectedGainPerDay} g/day`,
+        value: actualGainPerDay,
+        expected: expectedGainPerDay
+      });
+    }
+  }
+
+  // 3. Current Z-score status (Absolute thresholds)
+
+  if (currentWAZ !== null && currentWAZ < -3) {
+    results.hasFaltering = true;
+    results.severity = 'severe';
+    results.indicators.push({ type: 'severe_underweight', message: 'Severe underweight (WAZ < -3)', value: currentWAZ });
+  } else if (currentWAZ !== null && currentWAZ < -2) {
+    results.hasFaltering = true;
+    if (results.severity !== 'severe') results.severity = 'moderate';
+    results.indicators.push({ type: 'underweight', message: 'Underweight (WAZ < -2)', value: currentWAZ });
+  }
+
+  if (currentWHZ !== null && currentWHZ < -3) {
+    results.hasFaltering = true;
+    results.severity = 'severe';
+    results.indicators.push({ type: 'severe_wasting', message: 'Severe wasting (WHZ < -3)', value: currentWHZ });
+  } else if (currentWHZ !== null && currentWHZ < -2) {
+    results.hasFaltering = true;
+    if (results.severity !== 'severe') results.severity = 'moderate';
+    results.indicators.push({ type: 'wasting', message: 'Wasting (WHZ < -2)', value: currentWHZ });
+  }
+
+  if (currentHAZ !== null && currentHAZ < -3) {
+    results.indicators.push({ type: 'severe_stunting', message: 'Severe stunting (HAZ < -3)', value: currentHAZ });
+  } else if (currentHAZ !== null && currentHAZ < -2) {
+    results.indicators.push({ type: 'stunting', message: 'Stunting (HAZ < -2)', value: currentHAZ });
+  }
+  
+  // 4. Recommendations based on final severity
+  if (results.severity === 'severe') {
+    results.recommendations = [
+      'Immediate referral to health facility required',
+      'Screen for underlying illness or infection',
+      'Consider therapeutic feeding program',
+      'Follow up within 1-2 weeks',
+      'Assess breastfeeding and complementary feeding'
+    ];
+  } else if (results.severity === 'moderate') {
+    results.recommendations = [
+      'Increase feeding frequency',
+      'Add energy-dense foods',
+      'Continue exclusive breastfeeding if under 6 months',
+      'Schedule follow-up within 2-4 weeks',
+      'Monitor weight gain closely'
+    ];
+  } else if (results.severity === 'mild') {
+    results.recommendations = [
+      'Review dietary intake',
+      'Ensure adequate calorie & protein intake',
+      'Schedule follow-up within 4 weeks',
+      'Monitor growth trend'
+    ];
+  }
+
+  return results;
+};
+
+/* ---------- Trend analysis ---------- */
+
+export interface GrowthTrend {
+  overallTrend: 'improving' | 'stable' | 'declining' | 'faltering';
+  weightTrend: Array<{ date: string | number | Date; weight: number; ageMonths: number }>;
+  zScoreTrend: Array<{ date: string | number | Date; waz: number | null; ageMonths: number }>;
+  falteringEpisodes: Array<FalteringResult & { fromDate: string | number | Date; toDate: string | number | Date }>;
+  currentStatus: { waz: number | null; haz: number | null; whz: number | null } | null;
+}
+
+export const analyzeGrowthTrend = (records: ChildRecord[], gender: Gender): GrowthTrend | null => {
+  if (!records || records.length < 2) return null;
+  // Sort records by date for chronological analysis
+  const sorted = [...records].sort((a, b) => new Date(a.record_date).getTime() - new Date(b.record_date).getTime());
+
+  const trends: GrowthTrend = {
+    overallTrend: 'stable',
+    weightTrend: [],
+    zScoreTrend: [],
+    falteringEpisodes: [],
+    currentStatus: null
+  };
+
+  for (let i = 0; i < sorted.length; i++) {
+    const r = sorted[i];
+    const waz = getWeightForAgeZScore(r.weight, r.age_months, gender);
+    trends.weightTrend.push({ date: r.record_date, weight: r.weight, ageMonths: r.age_months });
+    trends.zScoreTrend.push({ date: r.record_date, waz, ageMonths: r.age_months });
+
+    if (i > 0) {
+      const faltering = detectGrowthFaltering(r, sorted[i - 1], gender);
+      if (faltering && faltering.hasFaltering) {
+        trends.falteringEpisodes.push({
+          fromDate: sorted[i - 1].record_date,
+          toDate: r.record_date,
+          ...faltering
+        });
+      }
+    }
+  }
+
+  // Determine overall WAZ trend
+  if (trends.zScoreTrend.length >= 2) {
+    // Filter out nulls for a more accurate trend assessment
+    const validZScores = trends.zScoreTrend.map(t => t.waz).filter((z): z is number => z !== null);
+
+    if (validZScores.length >= 2) {
+        const firstZ = validZScores[0];
+        const lastZ = validZScores[validZScores.length - 1];
+        const change = lastZ - firstZ;
+    
+        if (change > 0.5) trends.overallTrend = 'improving';
+        else if (change < -1) trends.overallTrend = 'faltering';
+        else if (change < -0.5) trends.overallTrend = 'declining';
+        else trends.overallTrend = 'stable';
+    }
+  }
+
+  // Set current status based on the latest record
+  const latest = sorted[sorted.length - 1];
+  trends.currentStatus = {
+    waz: getWeightForAgeZScore(latest.weight, latest.age_months, gender),
+    haz: latest.height !== undefined ? getHeightForAgeZScore(latest.height, latest.age_months, gender) : null,
+    whz: latest.height !== undefined ? getWeightForHeightZScore(latest.weight, latest.height, gender) : null
+  };
+
+  return trends;
+};
+
+/* ---------- Milestones ---------- */
+
+export type MilestoneType = 'motor' | 'language' | 'social' | 'cognitive';
+
+export interface Milestone {
+  type: MilestoneType;
+  name: string;
+  ageMonths: number;
+}
+
+export const developmentalMilestones: Milestone[] = [
+  { type: 'motor', name: 'Head control', ageMonths: 3 },
+  { type: 'motor', name: 'Rolls over', ageMonths: 4 },
+  { type: 'motor', name: 'Sits without support', ageMonths: 6 },
+  { type: 'motor', name: 'Crawls', ageMonths: 8 },
+  { type: 'motor', name: 'Stands with support', ageMonths: 9 },
+  { type: 'motor', name: 'Walks with support', ageMonths: 11 },
+  { type: 'motor', name: 'Walks independently', ageMonths: 13 },
+  { type: 'motor', name: 'Runs', ageMonths: 18 },
+  { type: 'motor', name: 'Climbs stairs', ageMonths: 24 },
+  { type: 'motor', name: 'Jumps with both feet', ageMonths: 30 },
+
+  { type: 'language', name: 'Coos and babbles', ageMonths: 3 },
+  { type: 'language', name: 'Responds to name', ageMonths: 6 },
+  { type: 'language', name: 'Says mama/papa', ageMonths: 10 },
+  { type: 'language', name: 'Says 2-3 words', ageMonths: 12 },
+  { type: 'language', name: 'Says 10-20 words', ageMonths: 18 },
+  { type: 'language', name: '2-word sentences', ageMonths: 24 },
+  { type: 'language', name: '3-word sentences', ageMonths: 30 },
+  { type: 'language', name: 'Full sentences', ageMonths: 36 },
+
+  { type: 'social', name: 'Social smile', ageMonths: 2 },
+  { type: 'social', name: 'Recognizes parents', ageMonths: 4 },
+  { type: 'social', name: 'Stranger anxiety', ageMonths: 8 },
+  { type: 'social', name: 'Plays peek-a-boo', ageMonths: 9 },
+  { type: 'social', name: 'Waves bye-bye', ageMonths: 12 },
+  { type: 'social', name: 'Parallel play', ageMonths: 24 },
+  { type: 'social', name: 'Cooperative play', ageMonths: 36 },
+
+  { type: 'cognitive', name: 'Follows moving objects', ageMonths: 2 },
+  { type: 'cognitive', name: 'Reaches for objects', ageMonths: 4 },
+  { type: 'cognitive', name: 'Object permanence', ageMonths: 8 },
+  { type: 'cognitive', name: 'Points to objects', ageMonths: 12 },
+  { type: 'cognitive', name: 'Identifies body parts', ageMonths: 18 },
+  { type: 'cognitive', name: 'Sorts by shape/color', ageMonths: 30 },
+  { type: 'cognitive', name: 'Counts to 10', ageMonths: 48 }
+];

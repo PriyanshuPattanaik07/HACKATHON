@@ -1,0 +1,118 @@
+{
+  "name": "Child",
+  "type": "object",
+  "properties": {
+    "unique_id": {
+      "type": "string",
+      "description": "Unique ID format: IND-{STATE_CODE}-{NUMBER}"
+    },
+    "name": {
+      "type": "string",
+      "description": "Child's full name"
+    },
+    "date_of_birth": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of birth"
+    },
+    "gender": {
+      "type": "string",
+      "enum": [
+        "male",
+        "female"
+      ],
+      "description": "Gender of the child"
+    },
+    "birth_weight": {
+      "type": "number",
+      "description": "Birth weight in kg"
+    },
+    "birth_height": {
+      "type": "number",
+      "description": "Birth height/length in cm"
+    },
+    "blood_group": {
+      "type": "string",
+      "enum": [
+        "A+",
+        "A-",
+        "B+",
+        "B-",
+        "AB+",
+        "AB-",
+        "O+",
+        "O-",
+        "unknown"
+      ],
+      "description": "Blood group"
+    },
+    "parent_name": {
+      "type": "string",
+      "description": "Parent/Guardian name"
+    },
+    "parent_phone": {
+      "type": "string",
+      "description": "Contact number"
+    },
+    "village": {
+      "type": "string",
+      "description": "Village/Town name"
+    },
+    "district": {
+      "type": "string",
+      "description": "District name"
+    },
+    "state": {
+      "type": "string",
+      "description": "State name"
+    },
+    "preferred_language": {
+      "type": "string",
+      "enum": [
+        "hindi",
+        "english",
+        "tamil",
+        "telugu",
+        "bengali",
+        "marathi",
+        "gujarati",
+        "kannada",
+        "malayalam",
+        "punjabi",
+        "odia"
+      ],
+      "default": "hindi",
+      "description": "Preferred language for instructions"
+    },
+    "photo_url": {
+      "type": "string",
+      "description": "Child's photo"
+    },
+    "health_status": {
+      "type": "string",
+      "enum": [
+        "healthy",
+        "underweight",
+        "severely_underweight",
+        "overweight",
+        "stunted",
+        "wasted",
+        "needs_attention"
+      ],
+      "default": "healthy",
+      "description": "Current health status"
+    },
+    "last_checkup_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Last health checkup date"
+    }
+  },
+  "required": [
+    "name",
+    "date_of_birth",
+    "gender",
+    "parent_name",
+    "preferred_language"
+  ]
+}

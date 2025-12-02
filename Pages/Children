@@ -1,0 +1,105 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery } from '@tanstack/react-query';
+import { Button } from "@/components/ui/button";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, Plus, Baby, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import ChildCard from "../components/ChildCard";
+import { getTranslation } from "../components/translations";
+
+export default function Children() {
+  const [language, setLanguage] = useState('english');
+  const [searchQuery, setSearchQuery] = useState('');
+  const t = (key) => getTranslation(language, key);
+
+  useEffect(() => {
+    const loadUserLanguage = async () => {
+      try {
+        const user = await base44.auth.me();
+        if (user?.preferred_language) {
+          setLanguage(user.preferred_language);
+        }
+      } catch (e) {}
+    };
+    loadUserLanguage();
+  }, []);
+
+  const { data: children = [], isLoading } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  const filteredChildren = children.filter(child => 
+    child.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    child.village?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Link to={createPageUrl('Home')}>
+                <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              </Link>
+              <h1 className="text-xl font-bold">{t('children')}</h1>
+            </div>
+            <Link to={createPageUrl('AddChild')}>
+              <Button size="sm" className="bg-white/20 hover:bg-white/30 text-white">
+                <Plus className="h-4 w-4 mr-1" />
+                {t('addChild')}
+              </Button>
+            </Link>
+          </div>
+          
+          {/* Search */}
+          <div className="mt-4 relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <Input 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={language === 'hindi' ? 'नाम से खोजें...' : 'Search by name...'}
+              className="pl-10 bg-white/90 border-0 h-11"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6">
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="h-32 bg-white/50 rounded-xl animate-pulse" />
+            ))}
+          </div>
+        ) : filteredChildren.length === 0 ? (
+          <div className="text-center py-12">
+            <div className="mx-auto w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mb-4">
+              <Baby className="h-10 w-10 text-emerald-600" />
+            </div>
+            <h3 className="font-medium text-gray-900 mb-2">{t('noChildren')}</h3>
+            <p className="text-gray-500 text-sm mb-6">{t('addFirstChild')}</p>
+            <Link to={createPageUrl('AddChild')}>
+              <Button className="bg-emerald-600 hover:bg-emerald-700">
+                <Plus className="h-4 w-4 mr-2" />
+                {t('addChild')}
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredChildren.map(child => (
+              <ChildCard key={child.id} child={child} t={t} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

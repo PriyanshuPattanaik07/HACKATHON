@@ -1,0 +1,228 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery } from '@tanstack/react-query';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, TrendingUp, Plus, Scale, Ruler, Baby, AlertTriangle } from "lucide-react";
+import { getTranslation } from "../components/translations";
+import WHOGrowthChart from "../components/WHOGrowthChart";
+import HealthStatusBadge from "../components/HealthStatusBadge";
+import { format } from 'date-fns';
+
+export default function GrowthTracker() {
+  const [language, setLanguage] = useState('english');
+  const [selectedChild, setSelectedChild] = useState('');
+  const t = (key) => getTranslation(language, key);
+
+  const { data: children = [] } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  useEffect(() => {
+    if (children.length > 0 && !selectedChild) {
+      setSelectedChild(children[0].id);
+    }
+  }, [children, selectedChild]);
+
+  const selectedChildData = children.find(c => c.id === selectedChild);
+
+  const { data: growthRecords = [], isLoading } = useQuery({
+    queryKey: ['growthRecords', selectedChild],
+    queryFn: () => base44.entities.GrowthRecord.filter({ child_id: selectedChild }, 'record_date'),
+    enabled: !!selectedChild
+  });
+
+  const latestRecord = growthRecords[growthRecords.length - 1];
+  const previousRecord = growthRecords[growthRecords.length - 2];
+
+  const calculateChange = (current, previous, field) => {
+    if (!current || !previous) return null;
+    return (current[field] - previous[field]).toFixed(1);
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 pb-6">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Link to={createPageUrl('Home')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">{t('growthTracker')}</h1>
+              <p className="text-emerald-100 text-sm">
+                {language === 'hindi' ? 'विकास की निगरानी' : 'Monitor growth'}
+              </p>
+            </div>
+          </div>
+
+          {/* Child Selector */}
+          {children.length > 0 && (
+            <Select value={selectedChild} onValueChange={setSelectedChild}>
+              <SelectTrigger className="bg-white/90 border-0 h-11">
+                <SelectValue placeholder={language === 'hindi' ? 'बच्चा चुनें' : 'Select Child'} />
+              </SelectTrigger>
+              <SelectContent>
+                {children.map(child => (
+                  <SelectItem key={child.id} value={child.id}>
+                    {child.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-4 space-y-4">
+        {children.length === 0 ? (
+          <Card className="border-0 shadow-md bg-gray-800">
+            <CardContent className="p-8 text-center">
+              <Baby className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+              <p className="text-gray-400 mb-4">{t('noChildren')}</p>
+              <Link to={createPageUrl('AddChild')}>
+                <Button className="bg-emerald-600 hover:bg-emerald-700">
+                  <Plus className="h-4 w-4 mr-2" />
+                  {t('addChild')}
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* Current Stats */}
+                          {selectedChildData && (
+                            <Card className="border-0 shadow-lg bg-gray-800">
+                              <CardContent className="p-4">
+                                <div className="flex items-center justify-between mb-4">
+                                  <div>
+                                    <h2 className="font-semibold text-gray-100">
+                                      {language === 'hindi' ? 'वर्तमान स्थिति' : 'Current Status'}
+                                    </h2>
+                      {latestRecord && (
+                        <p className="text-sm text-gray-400">
+                          {language === 'hindi' ? 'आखिरी अपडेट' : 'Last updated'}: {format(new Date(latestRecord.record_date), 'dd MMM yyyy')}
+                        </p>
+                      )}
+                    </div>
+                    <HealthStatusBadge status={selectedChildData.health_status || 'healthy'} t={t} />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-emerald-900/30 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Scale className="h-5 w-5 text-emerald-400" />
+                        <span className="text-sm text-gray-300">{t('weight')}</span>
+                      </div>
+                      <p className="text-2xl font-bold text-gray-100">
+                        {latestRecord?.weight || selectedChildData.birth_weight || '-'} 
+                        <span className="text-sm font-normal text-gray-400 ml-1">kg</span>
+                      </p>
+                      {calculateChange(latestRecord, previousRecord, 'weight') && (
+                        <p className={`text-sm mt-1 ${parseFloat(calculateChange(latestRecord, previousRecord, 'weight')) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                          {parseFloat(calculateChange(latestRecord, previousRecord, 'weight')) >= 0 ? '+' : ''}
+                          {calculateChange(latestRecord, previousRecord, 'weight')} kg
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="bg-blue-900/30 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Ruler className="h-5 w-5 text-blue-400" />
+                        <span className="text-sm text-gray-300">{t('height')}</span>
+                      </div>
+                      <p className="text-2xl font-bold text-gray-100">
+                        {latestRecord?.height || selectedChildData.birth_height || '-'}
+                        <span className="text-sm font-normal text-gray-400 ml-1">cm</span>
+                      </p>
+                      {calculateChange(latestRecord, previousRecord, 'height') && (
+                        <p className={`text-sm mt-1 ${parseFloat(calculateChange(latestRecord, previousRecord, 'height')) >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                          {parseFloat(calculateChange(latestRecord, previousRecord, 'height')) >= 0 ? '+' : ''}
+                          {calculateChange(latestRecord, previousRecord, 'height')} cm
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4">
+                    <Link to={createPageUrl(`RecordGrowth?child=${selectedChild}`)}>
+                      <Button className="w-full bg-emerald-600 hover:bg-emerald-700">
+                        <Plus className="h-4 w-4 mr-2" />
+                        {t('recordGrowth')}
+                      </Button>
+                    </Link>
+                    <Link to={createPageUrl(`GrowthFaltering?child=${selectedChild}`)}>
+                      <Button variant="outline" className="w-full border-orange-600 text-orange-400 hover:bg-orange-900/30">
+                        <AlertTriangle className="h-4 w-4 mr-2" />
+                        {language === 'hindi' ? 'गिरावट विश्लेषण' : 'Faltering Analysis'}
+                      </Button>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Growth Charts */}
+            {growthRecords.length > 0 ? (
+              <>
+                <WHOGrowthChart records={growthRecords} child={selectedChildData} type="weight" t={t} />
+                <WHOGrowthChart records={growthRecords} child={selectedChildData} type="height" t={t} />
+              </>
+            ) : (
+              <Card className="border-0 shadow-md bg-gray-800">
+                <CardContent className="p-8 text-center">
+                  <TrendingUp className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+                  <p className="text-gray-400 mb-4">
+                    {language === 'hindi' ? 'कोई विकास रिकॉर्ड नहीं' : 'No growth records yet'}
+                  </p>
+                  <Link to={createPageUrl(`RecordGrowth?child=${selectedChild}`)}>
+                    <Button className="bg-emerald-600 hover:bg-emerald-700">
+                      <Plus className="h-4 w-4 mr-2" />
+                      {t('recordGrowth')}
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* History */}
+            {growthRecords.length > 0 && (
+              <Card className="border-0 shadow-lg bg-gray-800">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg text-gray-100">{t('viewHistory')}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {growthRecords.slice().reverse().slice(0, 5).map((record) => (
+                      <div key={record.id} className="flex items-center justify-between p-3 bg-gray-700/50 rounded-lg">
+                        <div>
+                          <p className="font-medium text-gray-100">
+                            {format(new Date(record.record_date), 'dd MMM yyyy')}
+                          </p>
+                          <p className="text-sm text-gray-400">
+                            {record.age_months} {t('months')}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-medium text-gray-100">{record.weight} kg</p>
+                          <p className="text-sm text-gray-400">{record.height} cm</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

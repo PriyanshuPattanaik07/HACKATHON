@@ -1,0 +1,54 @@
+{
+  "name": "Milestone",
+  "type": "object",
+  "properties": {
+    "child_id": {
+      "type": "string",
+      "description": "Reference to child"
+    },
+    "milestone_type": {
+      "type": "string",
+      "enum": [
+        "motor",
+        "cognitive",
+        "language",
+        "social",
+        "feeding"
+      ],
+      "description": "Type of milestone"
+    },
+    "milestone_name": {
+      "type": "string",
+      "description": "Name of milestone"
+    },
+    "expected_age_months": {
+      "type": "number",
+      "description": "Expected age in months"
+    },
+    "achieved_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date milestone was achieved"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "achieved",
+        "delayed",
+        "concern"
+      ],
+      "default": "pending"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Additional observations"
+    }
+  },
+  "required": [
+    "child_id",
+    "milestone_type",
+    "milestone_name",
+    "expected_age_months"
+  ]
+}

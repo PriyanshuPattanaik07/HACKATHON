@@ -1,0 +1,247 @@
+import React, { useState, useEffect } from 'react';
+import { base44 } from '@/api/base44Client';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { ArrowLeft, Bell, AlertTriangle, AlertCircle, CheckCircle, X, Baby } from "lucide-react";
+import { getTranslation } from "../components/translations";
+import { format } from 'date-fns';
+
+export default function Alerts() {
+  const queryClient = useQueryClient();
+  const [language, setLanguage] = useState('english');
+  const t = (key) => getTranslation(language, key);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const childIdFromUrl = urlParams.get('child');
+
+  const { data: children = [] } = useQuery({
+    queryKey: ['children'],
+    queryFn: () => base44.entities.Child.list('-created_date'),
+  });
+
+  const { data: alerts = [], isLoading } = useQuery({
+    queryKey: ['alerts', childIdFromUrl],
+    queryFn: async () => {
+      if (childIdFromUrl) {
+        return base44.entities.HealthAlert.filter({ child_id: childIdFromUrl }, '-created_date');
+      }
+      return base44.entities.HealthAlert.list('-created_date');
+    }
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: async (alertId) => {
+      await base44.entities.HealthAlert.update(alertId, { is_read: true });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['alerts'] });
+    }
+  });
+
+  const resolveMutation = useMutation({
+    mutationFn: async (alertId) => {
+      await base44.entities.HealthAlert.update(alertId, { is_resolved: true, is_read: true });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['alerts'] });
+    }
+  });
+
+  const getChildName = (childId) => {
+    const child = children.find(c => c.id === childId);
+    return child?.name || 'Unknown';
+  };
+
+  const getSeverityConfig = (severity) => {
+    switch (severity) {
+      case 'critical':
+        return { bg: 'bg-red-50', border: 'border-l-red-500', icon: AlertCircle, iconColor: 'text-red-600' };
+      case 'high':
+        return { bg: 'bg-orange-50', border: 'border-l-orange-500', icon: AlertTriangle, iconColor: 'text-orange-600' };
+      case 'medium':
+        return { bg: 'bg-amber-50', border: 'border-l-amber-500', icon: AlertTriangle, iconColor: 'text-amber-600' };
+      default:
+        return { bg: 'bg-blue-50', border: 'border-l-blue-500', icon: Bell, iconColor: 'text-blue-600' };
+    }
+  };
+
+  const getSeverityLabel = (severity) => {
+    const labels = {
+      hindi: { critical: 'गंभीर', high: 'उच्च', medium: 'मध्यम', low: 'कम' },
+      english: { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
+    };
+    return labels[language]?.[severity] || labels.english[severity] || severity;
+  };
+
+  const unreadAlerts = alerts.filter(a => !a.is_read && !a.is_resolved);
+  const readAlerts = alerts.filter(a => a.is_read || a.is_resolved);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-amber-500 to-orange-500 text-white">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <div className="flex items-center gap-3">
+            <Link to={createPageUrl('Home')}>
+              <Button variant="ghost" size="icon" className="text-white hover:bg-white/20">
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-xl font-bold">{t('alerts')}</h1>
+              <p className="text-amber-100 text-sm">
+                {unreadAlerts.length} {language === 'hindi' ? 'नई सूचनाएं' : 'new alerts'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="h-28 bg-white/50 rounded-xl animate-pulse" />
+            ))}
+          </div>
+        ) : alerts.length === 0 ? (
+          <Card className="border-0 shadow-md">
+            <CardContent className="p-8 text-center">
+              <CheckCircle className="h-12 w-12 text-emerald-400 mx-auto mb-4" />
+              <h3 className="font-medium text-gray-900 mb-1">
+                {language === 'hindi' ? 'कोई अलर्ट नहीं!' : 'No alerts!'}
+              </h3>
+              <p className="text-gray-500 text-sm">
+                {language === 'hindi' ? 'सब कुछ ठीक है' : 'Everything looks good'}
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {/* Unread Alerts */}
+            {unreadAlerts.length > 0 && (
+              <div>
+                <h2 className="font-semibold text-gray-700 mb-3">
+                  {language === 'hindi' ? 'नई सूचनाएं' : 'New Alerts'}
+                </h2>
+                <div className="space-y-3">
+                  {unreadAlerts.map(alert => {
+                    const config = getSeverityConfig(alert.severity);
+                    const Icon = config.icon;
+                    
+                    return (
+                      <Card 
+                        key={alert.id} 
+                        className={`border-0 shadow-lg ${config.bg} border-l-4 ${config.border}`}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex items-start gap-3">
+                            <div className={`p-2 rounded-lg bg-white/80`}>
+                              <Icon className={`h-5 w-5 ${config.iconColor}`} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <h3 className="font-semibold text-gray-900">{alert.title}</h3>
+                                  <div className="flex items-center gap-2 mt-1">
+                                    <Baby className="h-3 w-3 text-gray-400" />
+                                    <span className="text-xs text-gray-500">{getChildName(alert.child_id)}</span>
+                                    <Badge 
+                                      variant="outline" 
+                                      className={`text-xs ${
+                                        alert.severity === 'critical' ? 'border-red-300 text-red-700' :
+                                        alert.severity === 'high' ? 'border-orange-300 text-orange-700' :
+                                        'border-amber-300 text-amber-700'
+                                      }`}
+                                    >
+                                      {getSeverityLabel(alert.severity)}
+                                    </Badge>
+                                  </div>
+                                </div>
+                              </div>
+                              <p className="text-sm text-gray-600 mt-2">{alert.message}</p>
+                              
+                              {alert.recommendations?.length > 0 && (
+                                <div className="mt-3 p-2 bg-white/50 rounded-lg">
+                                  <p className="text-xs font-medium text-gray-700 mb-1">
+                                    {t('recommendations')}:
+                                  </p>
+                                  <ul className="text-xs text-gray-600 space-y-1">
+                                    {alert.recommendations.map((rec, i) => (
+                                      <li key={i}>• {rec}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              <div className="flex gap-2 mt-3">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                                  onClick={() => resolveMutation.mutate(alert.id)}
+                                >
+                                  <CheckCircle className="h-3 w-3 mr-1" />
+                                  {language === 'hindi' ? 'समाधान' : 'Resolve'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => markReadMutation.mutate(alert.id)}
+                                >
+                                  {language === 'hindi' ? 'पढ़ लिया' : 'Mark Read'}
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Read Alerts */}
+            {readAlerts.length > 0 && (
+              <div>
+                <h2 className="font-semibold text-gray-500 mb-3">
+                  {language === 'hindi' ? 'पुरानी सूचनाएं' : 'Previous Alerts'}
+                </h2>
+                <div className="space-y-2">
+                  {readAlerts.slice(0, 10).map(alert => (
+                    <Card key={alert.id} className="border-0 shadow-sm bg-white/60">
+                      <CardContent className="p-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="font-medium text-gray-700 text-sm">{alert.title}</p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-xs text-gray-500">{getChildName(alert.child_id)}</span>
+                              <span className="text-xs text-gray-400">•</span>
+                              <span className="text-xs text-gray-400">
+                                {format(new Date(alert.created_date), 'dd MMM')}
+                              </span>
+                            </div>
+                          </div>
+                          {alert.is_resolved && (
+                            <Badge className="bg-emerald-100 text-emerald-700 text-xs">
+                              {language === 'hindi' ? 'समाधान' : 'Resolved'}
+                            </Badge>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
